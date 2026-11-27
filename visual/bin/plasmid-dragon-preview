@@ -17,8 +17,11 @@ def paint(lines, eye_on=True, smoke=None, color=True):
     for r, l in enumerate(lines):
         row = ""
         for c, ch in enumerate(l):
-            if ch == "O":
-                row += ("\033[1;91mO\033[0m" if eye_on else "\033[2mo\033[0m") if color else "O"
+            fire_row = l.strip() and set(l.replace(" ", "")) == {"\\"}
+            if ch == "o":
+                row += ("\033[1;91mO\033[0m" if eye_on else "\033[2mo\033[0m") if color else "o"
+            elif ch == "\\" and fire_row and smoke is not None:   # nivel completo: el abanico arde
+                row += "\033[%sm\\\033[0m" % random.choice(("1;93", "33", "91", "31"))
             elif ch == "~":
                 row += " "
             else:

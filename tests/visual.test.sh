@@ -104,8 +104,8 @@ else:
         px = [f[1:] for f in filas]
         # 8 filas de margen superior: totalmente transparentes
         # canal G = ojos ('O' o '0'); B = emisor de humo ('~')
-        ojos = sum(l.count("O") + l.count("0") for l in arte)
-        humo = sum(l.count("~") for l in arte)
+        ojos = sum(l.count("O") + l.count("0") + l.count("o") for l in arte)
+        humo = sum(l.count("~") + (l.count("\\") if l.strip() and set(l.replace(" ", "")) == {"\\"} else 0) for l in arte)
         g_ojos = sum(1 for fila in px for i in range(0, len(fila), 4) if fila[i + 1] == 255)
         b_humo = sum(1 for fila in px for i in range(0, len(fila), 4) if fila[i + 2] == 255)
         if g_ojos != ojos:
@@ -191,7 +191,8 @@ done
 check "off muestra el dragón estático" grep -qF "Apagado" "$TMP/dragon-off.txt"
 check "save muestra el nivel de ahorro" grep -qF "Ahorro" "$TMP/dragon-save.txt"
 check "full muestra el nivel completo" grep -qF "Completo" "$TMP/dragon-full.txt"
-check "full dibuja el arte (contiene los ojos)" grep -qF "O" "$TMP/dragon-full.txt"
+sed 's/\x1b\[[0-9;]*m//g' "$TMP/dragon-full.txt" > "$TMP/dragon-full-plain.txt"
+check "full dibuja el arte (contiene el abanico de fuego)" grep -qF '\  \  \' "$TMP/dragon-full-plain.txt"
 
 echo "== plasmid-cava"
 CV="$ROOT/visual/bin/plasmid-cava"
