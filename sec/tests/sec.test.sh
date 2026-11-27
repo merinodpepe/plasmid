@@ -47,7 +47,7 @@ chmod +x "$STUBS"/*
 # instala_test ARGS... -> ejecuta install.sh con HOME temporal; salida en $TMP/inst.log
 instala_test() {
   local h="$TMP/home"
-  rm -rf "$h" "$TMP/calls.log" "$TMP/box"; mkdir -p "$h"
+  rm -rf "$h" "$TMP/calls.log"; mkdir -p "$h"
   HOME="$h" XDG_CONFIG_HOME="$h/.config" XDG_DATA_HOME="$h/.local/share" \
     PATH="$STUBS:$PATH" timeout 120 bash "$ROOT/install.sh" "$@" </dev/null >"$TMP/inst.log" 2>&1
 }
