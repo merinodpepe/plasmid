@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# plasmid-graph-collect: imprime por stdout el grafo de conectividad del equipo:
+#   {"nodes":[{"id","kind","label"}], "edges":[{"from","to","kind"}]}
+# Fuentes: ip -j addr / ip -j route (interfaces, gateway), resolvectl dns (o /etc/resolv.conf),
+# nmcli device status (Wi-Fi/Ethernet), bluetoothctl devices, ss -tnp -H (TCP establecidas por proceso).
+# Una herramienta ausente aporta cero nodos y no hace fallar el script.
+# PLASMID_GRAPH_FIXTURES=DIR: en vez de ejecutar comandos lee DIR/<fichero>. Ficheros reconocidos:
+#   ip-addr.json, ip-route.json, resolvectl-dns.txt, resolv.conf, nmcli-device.txt,
+#   bluetoothctl-devices.txt, ss-tnp.txt, uname.txt. Fichero ausente = herramienta ausente.
+set -o pipefail
+
+FIX=${PLASMID_GRAPH_FIXTURES:-}
+REG=""
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+if ! have jq; then
+  echo "plasmid-graph-collect: falta jq" >&2
+  echo '{"nodes":[],"edges":[]}'
+  exit 0
+fi
+
+# captura FICHERO CMD ARGS...: con fixtures lee DIR/FICHERO; si no, ejecuta CMD solo si existe.
+# Nunca falla: la salida vacía significa "sin datos".
+captura() {
+  local nombre=$1; shift
+  if [ -n "$FIX" ]; then
+    [ -f "$FIX/$nombre" ] && cat -- "$FIX/$nombre"
+  elif have "$1"; then
+    "$@" 2>/dev/null
+  fi
+  return 0
+}
+
+limpia() { local s=$1; s=${s//$'\t'/ }; s=${s//$'\r'/ }; s=${s//$'\n'/ }; printf '%s' "$s"; }
+nodo()   { REG+="N"$'\t'"$1"$'\t'"$2"$'\t'"$(limpia "$3")"$'\n'; }
+arista() { REG+="E"$'\t'"$1"$'\t'"$2"$'\t'"$3"$'\n'; }
+
+# --- equipo
+HOST_LBL=$(captura uname.txt uname -n | head -n 1)
+nodo host host "${HOST_LBL:-equipo}"
+
+# --- interfaces (sin loopback)
+ADDR=$(captura ip-addr.json ip -j addr)
+while IFS=$'\t' read -r nombre estado ipv4; do
+  nodo "if:$nombre" interface "$nombre${ipv4:+ $ipv4} [$estado]"
+  arista host "if:$nombre" iface
+done < <(printf '%s' "$ADDR" | jq -r '.[]? | select(.ifname != "lo") | [.ifname, (.operstate // "?"), ([.addr_info[]? | select(.family == "inet") | .local][0] // "")] | @tsv' 2>/dev/null)
+
+# --- ruta por defecto y gateway
+RUTA=$(captura ip-route.json ip -j route)
+DEF_DEV=""
+GW=""
+IFS=$'\t' read -r DEF_DEV GW < <(printf '%s' "$RUTA" | jq -r '([.[]? | select(.dst == "default")][0] // {}) | [(.dev // ""), (.gateway // "")] | @tsv' 2>/dev/null)
+if [ -n "$GW" ]; then
+  nodo "gw:$GW" gateway "gateway $GW"
+  origen=host
+  [ -n "$DEF_DEV" ] && origen="if:$DEF_DEV"
+  arista "$origen" "gw:$GW" route
+fi
+
+# --- Wi-Fi y Ethernet (nmcli)
+while IFS=: read -r disp tipo _ conexion; do
+  case $tipo in
+    wifi|ethernet) ;;
+    *) continue ;;
+  esac
+  nodo "dev:$disp" "$tipo" "$disp${conexion:+ - $conexion}"
+  arista host "dev:$disp" device
+  arista "dev:$disp" "if:$disp" link
+done < <(captura nmcli-device.txt nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status)
+
+# --- Bluetooth emparejado/conocido
+while IFS=$'\t' read -r mac nombre; do
+  nodo "bt:$mac" bluetooth "$nombre"
+  arista host "bt:$mac" bluetooth
+done < <(captura bluetoothctl-devices.txt bluetoothctl devices | sed -n 's/^Device \([0-9A-Fa-f:]\{17\}\) \(.*\)$/\1\t\2/p')
+
+# --- DNS: resolvectl dns (servidores por enlace); si no hay datos, /etc/resolv.conf
+dns_ok=0
+re_link='^Link [0-9]+ \(([^)]+)\)'
+while IFS= read -r linea; do
+  origen=host
+  [[ $linea =~ $re_link ]] && origen="if:${BASH_REMATCH[1]}"
+  read -ra toks <<< "${linea#*:}"
+  for t in "${toks[@]}"; do
+    if [[ $t =~ ^[0-9A-Fa-f:.]+$ && $t == *[.:]* ]]; then
+      nodo "dns:$t" dns "DNS $t"
+      arista "$origen" "dns:$t" dns
+      dns_ok=1
+    fi
+  done
+done < <(captura resolvectl-dns.txt resolvectl dns)
+
+if [ "$dns_ok" = 0 ]; then
+  while read -r clave valor _; do
+    if [ "$clave" != nameserver ] || [ -z "$valor" ]; then continue; fi
+    nodo "dns:$valor" dns "DNS $valor"
+    arista host "dns:$valor" dns
+  done < <(captura resolv.conf cat /etc/resolv.conf)
+fi
+
+# --- conexiones TCP establecidas, agrupadas por proceso
+declare -A cuenta=()
+re_proc='\(\("([^"]+)"'
+while read -r estado _ _ _ peer resto; do
+  [ "$estado" = ESTAB ] || continue
+  proc=desconocido
+  [[ $resto =~ $re_proc ]] && proc=${BASH_REMATCH[1]}
+  addr=${peer%:*}
+  addr=${addr#[}
+  addr=${addr%]}
+  if [ -z "$addr" ] || [ "$addr" = "*" ]; then continue; fi
+  cuenta[$proc]=$(( ${cuenta[$proc]:-0} + 1 ))
+  arista host "proc:$proc" process
+  arista "proc:$proc" "peer:$addr" tcp
+  nodo "peer:$addr" remote "$addr"
+done < <(captura ss-tnp.txt ss -tnp -H)
+for p in "${!cuenta[@]}"; do
+  nodo "proc:$p" process "$p (${cuenta[$p]})"
+done
+
+# --- salida: nodos sin duplicar y solo aristas cuyos extremos existen
+printf '%s' "$REG" | jq -Rn '
+  [inputs | select(length > 0) | split("\t")] as $r
+  | ($r | map(select(.[0] == "N") | {id: .[1], kind: .[2], label: .[3]}) | unique_by(.id)) as $nodos
+  | ($nodos | map(.id)) as $ids
+  | {
+      nodes: $nodos,
+      edges: ($r | map(select(.[0] == "E") | {from: .[1], to: .[2], kind: .[3]})
+              | map(select((.from | IN($ids[])) and (.to | IN($ids[]))))
+              | unique)
+    }'

@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# plasmid-layout: layouts de ventanas de Hyprland (módulo layout).
+#   save NOMBRE       guarda las ventanas del workspace activo
+#   list              lista los layouts guardados
+#   show NOMBRE       imprime el JSON de un layout
+#   put NOMBRE JSON   escribe un layout (lo usa el editor QML)
+#   apply NOMBRE      lanza las apps que faltan (apps.map) y coloca las ventanas flotantes
+#   export NOMBRE     genera NOMBRE.lua con reglas de ventana para Hyprland
+# Estado: hyprctl -j. Cambios: hyprctl dispatch.
+# PLASMID_LAYOUT_DRY=1 no ejecuta dispatchers ni lanza apps (solo imprime lo que haría).
+# TODO-verificar-API: nombres de dispatchers y selectores (Hyprland 0.55 / Lua).
+set -euo pipefail
+
+LAYOUT_DIR=${PLASMID_LAYOUT_DIR:-$HOME/.config/plasmid/layouts}
+APPS_MAP=$LAYOUT_DIR/apps.map
+DRY=${PLASMID_LAYOUT_DRY:-0}
+WAIT_TRIES=${PLASMID_LAYOUT_WAIT:-20}   # intentos de 0.5 s esperando a las apps lanzadas
+
+die()  { printf 'plasmid-layout: %s\n' "$*" >&2; exit "${2:-1}"; }
+warn() { printf 'plasmid-layout: AVISO: %s\n' "$*" >&2; }
+uso()  { printf 'uso: plasmid-layout save|list|show|put|apply|export [NOMBRE] [JSON]\n' >&2; exit 2; }
+run()  { if [ "$DRY" = 1 ]; then printf '  [dry-run] %s\n' "$*"; else "$@"; fi; }
+check_name() { [[ ${1:-} =~ ^[A-Za-z0-9_-]+$ ]] || die "nombre inválido '${1:-}' (usa letras, dígitos, _ y -)" 2; }
+need_file() { [ -f "$1" ] || die "no existe el layout: $(basename "$1" .json)"; }
+
+# Guardar: entrada = clients de hyprctl; argv = NOMBRE WORKSPACE FICHERO. Imprime el nº de ventanas.
+read -r -d '' PY_SAVE <<'PY' || true
+import datetime, json, os, sys
+name, ws, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+wins = [{"class": c.get("class", ""), "at": c["at"], "size": c["size"],
+         "workspace": ws, "floating": bool(c.get("floating"))}
+        for c in json.load(sys.stdin)
+        if c.get("mapped", True) and c.get("workspace", {}).get("id") == ws]
+if not wins:
+    sys.exit(f"el workspace {ws} no tiene ventanas")
+doc = {"name": name, "saved": datetime.datetime.now().isoformat(timespec="seconds"),
+       "workspace": ws, "windows": wins}
+tmp = out + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(doc, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+os.replace(tmp, out)
+print(len(wins))
+PY
+
+# Escribir: entrada = JSON del editor; argv = FICHERO. Valida la forma mínima.
+read -r -d '' PY_PUT <<'PY' || true
+import datetime, json, os, sys
+out = sys.argv[1]
+doc = json.load(sys.stdin)
+ventanas = doc.get("windows")
+if not isinstance(ventanas, list):
+    sys.exit("JSON sin lista 'windows'")
+for w in ventanas:
+    if not isinstance(w.get("class"), str) or len(w.get("at", [])) != 2 or len(w.get("size", [])) != 2:
+        sys.exit("ventana mal formada: " + json.dumps(w))
+doc["name"] = os.path.basename(out)[:-len(".json")]
+doc.setdefault("saved", datetime.datetime.now().isoformat(timespec="seconds"))
+tmp = out + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(doc, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+os.replace(tmp, out)
+PY
+
+# Plan: entrada = clients; argv = MODO(launch|place) FICHERO MAPA. Salida: op<TAB>args por línea.
+read -r -d '' PY_PLAN <<'PY' || true
+import json, os, re, sys
+mode, layout_path, map_path = sys.argv[1], sys.argv[2], sys.argv[3]
+with open(layout_path, encoding="utf-8") as f:
+    layout = json.load(f)
+clients = [c for c in json.load(sys.stdin) if c.get("mapped", True)]
+apps = {}
+if os.path.exists(map_path):
+    with open(map_path, encoding="utf-8") as f:
+        for linea in f:
+            linea = linea.strip()
+            if not linea or linea.startswith("#") or "=" not in linea:
+                continue
+            clase, comando = linea.split("=", 1)
+            apps[clase.strip()] = comando.strip()
+
+def cls(c):
+    return c.get("class", "")
+
+def selector_clase(clase):
+    return "class:^(" + re.sub(r"([\\.^$*+?()\[\]{}|])", r"\\\1", clase) + ")$"
+
+if mode == "launch":
+    pedidas, actuales = {}, {}
+    for w in layout["windows"]:
+        pedidas[w["class"]] = pedidas.get(w["class"], 0) + 1
+    for c in clients:
+        actuales[cls(c)] = actuales.get(cls(c), 0) + 1
+    for clase, n in pedidas.items():
+        faltan = n - actuales.get(clase, 0)
+        if faltan <= 0:
+            continue
+        if clase not in apps:
+            print(f"warn\tsin comando en apps.map para '{clase}'")
+            continue
+        for _ in range(faltan):
+            print(f"launch\t{apps[clase]}")
+elif mode == "place":
+    usadas = {}
+    for w in layout["windows"]:
+        clase = w["class"]
+        candidatas = [c for c in clients if cls(c) == clase]
+        i = usadas.get(clase, 0)
+        usadas[clase] = i + 1
+        if i >= len(candidatas):
+            print(f"warn\tsin ventana '{clase}' para colocar")
+            continue
+        if not w.get("floating"):
+            continue  # las teseladas no tienen geometría fija
+        c = candidatas[i]
+        sel = f"address:{c['address']}" if c.get("address") else selector_clase(clase)
+        if not c.get("floating"):
+            print(f"float\t{sel}")
+        print(f"resize\t{sel}\t{w['size'][0]}\t{w['size'][1]}")
+        print(f"move\t{sel}\t{w['at'][0]}\t{w['at'][1]}")
+PY
+
+# Export: argv = FICHERO LAYOUT. Imprime reglas Lua (api.rule) en stdout.
+read -r -d '' PY_EXPORT <<'PY' || true
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    doc = json.load(f)
+def lua(s):
+    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+ws = doc.get("workspace")
+print(f'-- Reglas de ventana del layout "{doc.get("name", "")}" (plasmid-layout export).')
+print("-- Generado: no editar a mano; vuelve a exportar tras guardar el layout.")
+print('local api = require("plasmid.api")')
+for w in doc["windows"]:
+    partes = ["match = { class = " + lua(w["class"]) + " }"]
+    if ws is not None:
+        partes.append("workspace = " + lua(str(ws) + " silent"))
+    if w.get("floating"):
+        partes.append("float = true")
+        partes.append("move = " + lua("%d %d" % tuple(w["at"])))
+        partes.append("size = " + lua("%d %d" % tuple(w["size"])))
+    print("api.rule({ " + ", ".join(partes) + " })")
+PY
+
+cmd_save() {
+  local name=${1:-} ws n
+  check_name "$name"
+  ws=$(hyprctl -j activeworkspace | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["id"])') \
+    || die "no se pudo leer el workspace activo (¿Hyprland en marcha?)"
+  mkdir -p "$LAYOUT_DIR"
+  n=$(hyprctl -j clients | python3 -I -c "$PY_SAVE" "$name" "$ws" "$LAYOUT_DIR/$name.json") \
+    || die "no se pudo guardar '$name'"
+  printf "layout '%s': %s ventana(s) del workspace %s\n" "$name" "$n" "$ws"
+}
+
+cmd_list() {
+  local f
+  [ -d "$LAYOUT_DIR" ] || return 0
+  for f in "$LAYOUT_DIR"/*.json; do
+    [ -e "$f" ] || continue
+    basename "$f" .json
+  done
+}
+
+cmd_show() {
+  local name=${1:-}
+  check_name "$name"
+  need_file "$LAYOUT_DIR/$name.json"
+  cat "$LAYOUT_DIR/$name.json"
+}
+
+cmd_put() {
+  local name=${1:-} json=${2:-}
+  check_name "$name"
+  [ -n "$json" ] || die "uso: plasmid-layout put NOMBRE JSON" 2
+  mkdir -p "$LAYOUT_DIR"
+  printf '%s' "$json" | python3 -I -c "$PY_PUT" "$LAYOUT_DIR/$name.json" || die "JSON de layout no válido"
+  printf "layout '%s' escrito\n" "$name"
+}
+
+# Ejecuta un plan (líneas op<TAB>args) con los dispatchers de Hyprland.
+ejecuta_plan() {
+  local op a b c
+  while IFS=$'\t' read -r op a b c; do
+    case $op in
+      launch) run hyprctl dispatch exec "$a";;
+      float)  run hyprctl dispatch setfloating "$a";;
+      resize) run hyprctl dispatch resizewindowpixel "exact $b $c,$a";;
+      move)   run hyprctl dispatch movewindowpixel "exact $b $c,$a";;
+      warn)   warn "$a";;
+    esac
+  done <<< "$1"
+}
+
+# Espera (máx. WAIT_TRIES x 0.5 s) a que aparezcan las apps lanzadas.
+esperar_ventanas() {
+  local file=$1 i plan
+  for ((i = 0; i < WAIT_TRIES; i++)); do
+    plan=$(hyprctl -j clients | python3 -I -c "$PY_PLAN" launch "$file" "$APPS_MAP") || return 0
+    grep -q '^launch' <<< "$plan" || return 0
+    sleep 0.5
+  done
+  warn "algunas apps no aparecieron a tiempo; se colocan las que existan"
+}
+
+cmd_apply() {
+  local name=${1:-} file plan
+  check_name "$name"
+  file=$LAYOUT_DIR/$name.json
+  need_file "$file"
+  plan=$(hyprctl -j clients | python3 -I -c "$PY_PLAN" launch "$file" "$APPS_MAP") \
+    || die "no se pudo leer el estado de Hyprland"
+  ejecuta_plan "$plan"
+  if [ "$DRY" != 1 ] && grep -q '^launch' <<< "$plan"; then
+    esperar_ventanas "$file"
+  fi
+  plan=$(hyprctl -j clients | python3 -I -c "$PY_PLAN" place "$file" "$APPS_MAP") \
+    || die "no se pudo leer el estado de Hyprland"
+  ejecuta_plan "$plan"
+  if [ "$DRY" = 1 ]; then
+    printf "layout '%s' (dry-run: nada se ha ejecutado)\n" "$name"
+  else
+    printf "layout '%s' aplicado\n" "$name"
+  fi
+}
+
+cmd_export() {
+  local name=${1:-}
+  check_name "$name"
+  need_file "$LAYOUT_DIR/$name.json"
+  python3 -I -c "$PY_EXPORT" "$LAYOUT_DIR/$name.json" > "$LAYOUT_DIR/$name.lua"
+  printf "reglas escritas en %s\n" "$LAYOUT_DIR/$name.lua"
+}
+
+case ${1:-} in
+  save)   cmd_save "${2:-}";;
+  list)   cmd_list;;
+  show)   cmd_show "${2:-}";;
+  put)    cmd_put "${2:-}" "${3:-}";;
+  apply)  cmd_apply "${2:-}";;
+  export) cmd_export "${2:-}";;
+  *)      uso;;
+esac

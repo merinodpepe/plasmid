@@ -3,7 +3,7 @@ import Quickshell
 
 // Instancia Plasmid (junto a Caelestia): carga el Module.qml de cada plásmido instalado.
 ShellRoot {
-    property var modules: ["bio", "visual", "sec"]
+    property var modules: ["bio", "visual", "sec", "graph", "layout"]
     Repeater {
         model: modules
         Loader {

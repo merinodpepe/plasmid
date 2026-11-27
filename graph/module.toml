@@ -1,0 +1,4 @@
+name = "graph"
+description = "Grafo de conectividad del equipo (interfaces, gateway, DNS, Wi-Fi/Ethernet, Bluetooth, TCP por proceso) en ventana flotante"
+requires = ["core"]
+default = false

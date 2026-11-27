@@ -1,0 +1,4 @@
+name = "layout"
+description = "Layouts de ventanas de Hyprland: guardar, aplicar, exportar reglas y editor visual"
+requires = ["core"]
+default = false

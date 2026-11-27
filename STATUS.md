@@ -1,0 +1,26 @@
+# STATUS (fase 1 + extras)
+
+## Hecho (validado estáticamente; `bash tests/run-all.sh` → 7/7 PASS)
+- `install.sh` (install/add/remove/list/hw, --dry-run, backup, perfiles, detector RAM/GPU/disco/batería, modo ahorro).
+- `core`: dotfiles Hyprland en Lua (con capa `api.lua`), kitty, tmux, matugen, greetd, awww, microtrackd (Rust, cargo test 5/5 + prueba de socket).
+- `bio`: 4 modos, 3 entornos pixi por tema (+gpu), CLI `plasmid-bio`, SLURM watcher, widgets QML.
+- `visual`: Spotify (MPRIS+cava), `plasmid-term`, `plasmid-proj`, Modo Programación (Super+P), dragón (3 niveles + preview en terminal), hélice de ADN (shaders validados con glslangValidator).
+- `sec`: consentimiento (yad/zenity/gum), Kali en Distrobox, desactivado por defecto.
+- Fase 2 estática: `layout` (editor de layout) y `graph` (grafo de conectividad).
+- `iso/build.sh` (live-build): config generada y validada con --dry-run/--config-only; **ISO NO construida** (necesita root, ~15 GB y mirror 26.04; nombre de suite `resolute` sin verificar).
+- Pendiente a propósito: gazehandd (seguimiento de mirada/manos).
+
+## Probar en el portátil (nada visual se ha visto)
+1. `./install.sh hw` y `./install.sh install --profile completo --dry-run` y luego real.
+2. API Lua de Hyprland 0.55 (`TODO-verificar-API`; errores en `~/.local/state/plasmid/lua-errors.log`).
+3. Que apt ofrezca Hyprland ≥0.55 y Quickshell; si no, docs/core.md (pasos sin verificar).
+4. Compilación de shaders con `qsb` (qt6-shadertools) y render de dragón/hélice: aspecto, rendimiento, colores matugen, sintaxis de plantillas matugen.
+5. QML sin `qmllint`: Spotify/cava, Background, widgets bio/slurm, layout, graph, IPC de Quickshell.
+6. Arte del dragón (borrador) y vista previa del instalador.
+7. URLs de RStudio/IGV/ChimeraX/Apptainer (`TODO-verificar-URL`), pixi envs, SLURM real.
+8. `sec`: ventana de consentimiento y Kali en Distrobox.
+9. Congelado por microtrackd con Hyprland real (cobertura, batería, reducir movimiento).
+
+## Publicar el repo
+Repo git local en `plasmid/` (rama main). Crear el repo en GitHub (comprobar colisión del nombre) y: `git remote add origin <url> && git push -u origin main`.
+Ver DECISIONS.md para decisiones con alternativa.

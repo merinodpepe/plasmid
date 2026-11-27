@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# Ejecuta todas las suites: tests/*.test.sh, bio/tests/*.test.sh y sec/tests/*.test.sh (si existen).
+# Ejecuta todas las suites: tests/*.test.sh, bio/tests, graph/tests y sec/tests (si existen).
 # Imprime una línea PASS/FAIL por suite. Con VERBOSE=1 muestra también la salida completa de cada una.
 # Sale con 1 si alguna suite falla.
 set -uo pipefail
@@ -9,7 +9,7 @@ SALIDA=$(mktemp)
 trap 'rm -f "$SALIDA"' EXIT
 
 total=0; fallos=0
-for suite in "$ROOT"/tests/*.test.sh "$ROOT"/bio/tests/*.test.sh "$ROOT"/sec/tests/*.test.sh; do
+for suite in "$ROOT"/tests/*.test.sh "$ROOT"/bio/tests/*.test.sh "$ROOT"/sec/tests/*.test.sh "$ROOT"/graph/tests/*.test.sh; do
   [ -f "$suite" ] || continue
   rel=${suite#"$ROOT"/}
   if bash "$suite" >"$SALIDA" 2>&1; then

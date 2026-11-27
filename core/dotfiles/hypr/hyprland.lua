@@ -15,7 +15,7 @@ end
 for _, m in ipairs({ "env", "monitors", "input", "look", "binds", "rules", "autostart" }) do
   load("plasmid." .. m)
 end
--- Módulos opcionales (los instala cada plásmido): visual, bio, sec
-for _, m in ipairs({ "visual", "bio", "sec" }) do load("plasmid." .. m, true) end
+-- Módulos opcionales (los instala cada plásmido): visual, bio, sec, layout
+for _, m in ipairs({ "visual", "bio", "sec", "graph", "layout" }) do load("plasmid." .. m, true) end
 -- Overrides del usuario (no se pisa al reinstalar)
 load("user", true)

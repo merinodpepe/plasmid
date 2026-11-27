@@ -1,0 +1,12 @@
+[Unit]
+Description=Plasmid: grafo de conectividad (módulo graph), refresco cada 10 s
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -c 'mkdir -p %t/plasmid; while :; do %h/.local/bin/plasmid-graph-collect > %t/plasmid/graph.json.tmp 2>/dev/null && mv -f %t/plasmid/graph.json.tmp %t/plasmid/graph.json; sleep 10; done'
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
