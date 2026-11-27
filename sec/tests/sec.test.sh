@@ -34,8 +34,13 @@ case $1 in
 esac
 exit 0
 EOS
-for c in podman apt-get sudo systemctl; do
-  printf '#!/usr/bin/env bash\necho "%s $*" >> "$PLASMID_TEST_TMP/calls.log"\nexit 0\n' "$c" > "$STUBS/$c"
+# Resto de herramientas: solo registran la llamada y salen con 0 (cargo incluido, para no compilar nada).
+for c in podman apt-get sudo systemctl cargo rustup; do
+  cat > "$STUBS/$c" <<'EOS'
+#!/usr/bin/env bash
+echo "$(basename "$0") $*" >> "$PLASMID_TEST_TMP/calls.log"
+exit 0
+EOS
 done
 chmod +x "$STUBS"/*
 
@@ -44,7 +49,7 @@ instala_test() {
   local h="$TMP/home"
   rm -rf "$h" "$TMP/calls.log" "$TMP/box"; mkdir -p "$h"
   HOME="$h" XDG_CONFIG_HOME="$h/.config" XDG_DATA_HOME="$h/.local/share" \
-    PATH="$STUBS:$PATH" bash "$ROOT/install.sh" "$@" </dev/null >"$TMP/inst.log" 2>&1
+    PATH="$STUBS:$PATH" timeout 120 bash "$ROOT/install.sh" "$@" </dev/null >"$TMP/inst.log" 2>&1
 }
 
 echo "== precheck"
