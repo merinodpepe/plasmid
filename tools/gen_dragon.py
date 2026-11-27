@@ -29,6 +29,13 @@ b.polygon(P((140, 84), (100, 92), (62, 100), (46, 112), (52, 118), (86, 112), (1
 # cuernos largos hacia atrás
 for base, ctrl, tip, w in [((150, 46), (185, 18), (236, 4), 14), ((136, 42), (160, 12), (206, 0), 11), ((158, 58), (205, 40), (252, 34), 10)]:
     stroke(b, bez(base, ctrl, tip), w, 1)
+# abanico de cresta (como en la referencia): púas radiando desde la nuca, hacia arriba
+for i in range(11):
+    ang = -2.7 + i * 0.22
+    L = 70 + 26 * math.sin(i / 10 * math.pi)
+    cx, cy = 150, 56
+    tip = (cx + L * math.cos(ang), cy + L * 0.9 * math.sin(ang))
+    b.polygon(P((cx - 8 * math.sin(ang), cy + 8 * math.cos(ang)), tip, (cx + 8 * math.sin(ang), cy - 8 * math.cos(ang))), fill=255)
 # espinas del cuello
 for i in range(9):
     x = 165 + i * 11; y = 48 + i * 1.5 - (i * i) * 0.45

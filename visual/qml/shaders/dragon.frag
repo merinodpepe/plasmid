@@ -44,6 +44,13 @@ float glyph(vec2 q, int l) {
     return box(q, vec2(0.0), vec2(0.42, 0.9));
 }
 
+// Trazo diagonal "/" (el fuego se dibuja como rayos): grosor según densidad d 0..1.
+float rayGlyph(vec2 q, float d) {
+    float dist = abs(q.y + 2.0 * q.x) / 2.2360680;
+    float w = 0.06 + 0.30 * d;
+    return (1.0 - smoothstep(w * 0.7, w, dist)) * (1.0 - smoothstep(0.8, 1.0, abs(q.y))) * step(0.04, d);
+}
+
 float emitterAt(vec2 cell) {
     if (cell.x < 0.0 || cell.y < 0.0 || cell.x >= grid.x || cell.y >= grid.y) return 0.0;
     return texture(mask, (cell + 0.5) / grid).b;
@@ -92,7 +99,7 @@ void main() {
             float spread = fk * 0.30;
             for (int j = -1; j <= 1; j++) {
                 float off = float(j) * spread * 0.55 + sin(time * 1.6 + fk * 0.22 + float(j) * 1.9) * spread * 0.45 - fk * 0.04;
-                fire += emitterAt(cell + vec2(fk, off)) * pow(1.0 - float(k) / 37.0, 1.4);
+                fire += emitterAt(cell + vec2(fk, off - fk * 0.42)) * pow(1.0 - float(k) / 37.0, 1.4);
             }
         }
         fire = clamp(fire * 1.5, 0.0, 1.0);
@@ -100,7 +107,7 @@ void main() {
         float n2 = vnoise(vec2(cell.x * 0.45 + time * 9.0, cell.y * 0.9));
         float fd = clamp(fire * (0.15 + 1.5 * n) + (n2 - 0.5) * 0.25 * fire, 0.0, 1.0);
         int fl = int(floor(fd * 7.0 + 0.5));
-        float fg = glyph(q, fl);
+        float fg = max(rayGlyph(q, fd), 0.6 * glyph(q, fl) * step(0.55, fd));
         if (fg > 0.0) {
             vec3 hot = vec3(1.0, 0.95, 0.6), mid = vec3(1.0, 0.45, 0.08), cool = vec3(0.55, 0.08, 0.02);
             col = fd > 0.6 ? mix(mid, hot, (fd - 0.6) / 0.4) : mix(cool, mid, fd / 0.6);
