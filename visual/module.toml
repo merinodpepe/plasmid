@@ -1,0 +1,4 @@
+name = "visual"
+description = "Visual"
+requires = ["core"]
+default = false

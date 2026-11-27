@@ -1,0 +1,4 @@
+name = "bio"
+description = "Bioinformatica"
+requires = ["core"]
+default = false

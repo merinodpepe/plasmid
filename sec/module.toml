@@ -1,0 +1,4 @@
+name = "sec"
+description = "Ciberseguridad"
+requires = ["core"]
+default = false
