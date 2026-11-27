@@ -10,6 +10,8 @@ layout(std140, binding = 0) uniform buf {
     float time;
     float level;
     vec2 grid;       // columnas, filas de la máscara
+    float fireTop;   // fila donde empieza el abanico de fuego
+    float fireH;     // filas del abanico
     vec4 cPrimary;
     vec4 cSecondary;
     vec4 cTertiary;
@@ -51,6 +53,15 @@ float rayGlyph(vec2 q, float d) {
     return (1.0 - smoothstep(w * 0.7, w, dist)) * (1.0 - smoothstep(0.8, 1.0, abs(q.y))) * step(0.04, d);
 }
 
+float rayGlyphBack(vec2 q, float d) {   // trazo "\\"
+    float dist = abs(q.y - 2.0 * q.x) / 2.2360680;
+    float w = 0.06 + 0.30 * d;
+    return (1.0 - smoothstep(w * 0.7, w, dist)) * (1.0 - smoothstep(0.8, 1.0, abs(q.y))) * step(0.04, d);
+}
+float eyeAt(vec2 cell) {
+    if (cell.x < 0.0 || cell.y < 0.0 || cell.x >= grid.x || cell.y >= grid.y) return 0.0;
+    return texture(mask, (cell + 0.5) / grid).g;
+}
 float emitterAt(vec2 cell) {
     if (cell.x < 0.0 || cell.y < 0.0 || cell.x >= grid.x || cell.y >= grid.y) return 0.0;
     return texture(mask, (cell + 0.5) / grid).b;
@@ -61,7 +72,7 @@ void main() {
     bool full = level > 1.5;
     // Respiración: escala suave alrededor del pecho (solo nivel completo).
     if (full) {
-        vec2 c = vec2(1.0, 0.6);
+        vec2 c = vec2(0.3, 0.5);
         float s = 1.0 + 0.006 * sin(time * 0.9);
         uv = (uv - c) / s + c;
     }
@@ -91,31 +102,35 @@ void main() {
         col = mix(vec3(1.0, 0.45, 0.1), cTertiary.rgb, 0.25) * (1.0 + pulse);
         a = max(a, g * pulse);
     }
-    // Fuego: sale de los emisores (frente de la boca) hacia la izquierda, en cono que se ensancha.
-    if (full && body <= 0.0) {
-        float fire = 0.0;
-        for (int k = 1; k <= 36; k++) {
-            float fk = float(k) * 1.8;
-            float spread = fk * 0.30;
-            for (int j = -1; j <= 1; j++) {
-                float off = float(j) * spread * 0.55 + sin(time * 1.6 + fk * 0.22 + float(j) * 1.9) * spread * 0.45 - fk * 0.04;
-                fire += emitterAt(cell + vec2(fk, off - fk * 0.42)) * pow(1.0 - float(k) / 37.0, 1.4);
-            }
+    // Halo del ojo
+    if (full || level > 0.5) {
+        float near = 0.0;
+        for (int dy = -1; dy <= 1; dy++) for (int dx = -2; dx <= 2; dx++) near = max(near, eyeAt(cell + vec2(dx, dy)));
+        if (near > 0.5 && m.g < 0.5 && body <= 0.0) {
+            float pulse = 0.5 + 0.5 * sin(time * 2.5);
+            col = vec3(1.0, 0.5, 0.15); a = glyph(q, 2) * (0.35 + 0.4 * pulse);
         }
-        fire = clamp(fire * 1.5, 0.0, 1.0);
-        float n = vnoise(vec2(cell.x * 0.20 + time * 5.0, cell.y * 0.55 + sin(cell.x * 0.07 + time * 0.5) * 2.0));
-        float n2 = vnoise(vec2(cell.x * 0.45 + time * 9.0, cell.y * 0.9));
-        float fd = clamp(fire * (0.15 + 1.5 * n) + (n2 - 0.5) * 0.25 * fire, 0.0, 1.0);
-        int fl = int(floor(fd * 7.0 + 0.5));
-        float fg = max(rayGlyph(q, fd), 0.6 * glyph(q, fl) * step(0.55, fd));
-        if (fg > 0.0) {
-            vec3 hot = vec3(1.0, 0.95, 0.6), mid = vec3(1.0, 0.45, 0.08), cool = vec3(0.55, 0.08, 0.02);
+    }
+    // Fuego: las filas de "\" de la máscara (canal B) se animan como rayos diagonales que fluyen hacia abajo-derecha.
+    if (m.b > 0.5 && m.a > 0.5) {
+        if (full) {
+            vec2 pn = cell * vec2(0.16, 0.30) - vec2(1.0, 1.0) * time * 1.6;
+            float n = vnoise(pn) * 0.65 + vnoise(pn * 2.3 + 7.0) * 0.35;
+            float heat = clamp(1.15 - (cell.y - fireTop) / max(fireH, 1.0), 0.0, 1.0);
+            float fd = clamp(n * 1.5 * (0.35 + 0.9 * heat), 0.0, 1.0);
+            float fg = rayGlyphBack(q, fd);
+            vec3 hot = vec3(1.0, 0.95, 0.6), mid = vec3(1.0, 0.45, 0.08), cool = vec3(0.6, 0.1, 0.03);
             col = fd > 0.6 ? mix(mid, hot, (fd - 0.6) / 0.4) : mix(cool, mid, fd / 0.6);
-            a = fg * clamp(0.35 + fd, 0.0, 1.0);
+            a = fg * clamp(0.3 + fd, 0.0, 1.0);
+            body = 0.0;
+        } else {
+            col = mix(cSecondary.rgb, cPrimary.rgb, 0.5); a = rayGlyphBack(q, 0.6) * 0.8;
         }
-        // Brasas sueltas
-        float em = hash21(cell + floor(time * 6.0));
-        if (fire > 0.04 && em > 0.992) { col = vec3(1.0, 0.7, 0.2); a = max(a, glyph(q, 1)); }
+    }
+    // Brillo que recorre el abanico superior (solo completo)
+    if (full && m.b < 0.5 && d > 0.05 && d < 0.35) {
+        float sh = vnoise(cell * 0.12 + vec2(time * 0.6, -time * 0.3));
+        col = mix(col, cPrimary.rgb, smoothstep(0.55, 0.9, sh) * 0.9 + 0.1);
     }
     fragColor = vec4(col * a, a) * qt_Opacity;
 }

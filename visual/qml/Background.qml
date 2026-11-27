@@ -97,6 +97,9 @@ Scope {
                     property real time: root.t
                     property real level: root.dragonLevel === "full" ? 2 : 1
                     property vector2d grid: Qt.vector2d(maskImg.sourceSize.width, maskImg.sourceSize.height)
+                    // Filas del abanico de fuego en dragon.txt (las que solo contienen "\\"): 27..42
+                    property real fireTop: 27
+                    property real fireH: 16
                     property color cPrimary: root.cPrimary
                     property color cSecondary: root.cSecondary
                     property color cTertiary: root.cTertiary
