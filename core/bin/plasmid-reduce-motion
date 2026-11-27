@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# plasmid-reduce-motion [on|off|toggle|status]: alterna REDUCE_MOTION en config.env (microtrackd lo lee).
+set -euo pipefail
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/plasmid/config.env"
+mkdir -p "$(dirname "$CONF")"; touch "$CONF"
+cur=0; grep -qx 'REDUCE_MOTION=1' "$CONF" && cur=1
+set_val() {
+  if grep -q '^REDUCE_MOTION=' "$CONF"; then sed -i "s/^REDUCE_MOTION=.*/REDUCE_MOTION=$1/" "$CONF"; else echo "REDUCE_MOTION=$1" >> "$CONF"; fi
+}
+case "${1:-status}" in
+  on) set_val 1;; off) set_val 0;; toggle) set_val $((1 - cur));;
+  status) echo "$cur"; exit 0;;
+  *) echo "uso: $0 on|off|toggle|status" >&2; exit 2;;
+esac
+echo "REDUCE_MOTION=$(grep '^REDUCE_MOTION=' "$CONF" | cut -d= -f2)"

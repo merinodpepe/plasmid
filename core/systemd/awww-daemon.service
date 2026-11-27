@@ -1,0 +1,8 @@
+[Unit]
+Description=awww (fondos de pantalla)
+PartOf=graphical-session.target
+[Service]
+ExecStart=%h/.local/bin/awww-daemon
+Restart=on-failure
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,11 @@
+[config]
+reload_apps = false
+
+[templates.kitty]
+input_path = '~/.config/matugen/templates/kitty-colors.conf'
+output_path = '~/.cache/plasmid/kitty-colors.conf'
+post_hook = 'pkill -USR1 kitty || true'
+
+[templates.plasmid]
+input_path = '~/.config/matugen/templates/colors.json'
+output_path = '~/.cache/plasmid/colors.json'

@@ -1,0 +1,9 @@
+[Unit]
+Description=Plasmid microtrackd (estado del escritorio)
+PartOf=graphical-session.target
+[Service]
+ExecStart=%h/.local/bin/microtrackd
+Restart=on-failure
+RestartSec=2
+[Install]
+WantedBy=graphical-session.target

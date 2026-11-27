@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# plasmid-wallpaper [set FILE | next | restore]: awww + matugen. En modo ahorro, sin transiciones.
+set -euo pipefail
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/plasmid/config.env"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/plasmid/wallpaper"
+DIR="${PLASMID_WALLPAPERS:-$HOME/Pictures/Wallpapers}"
+save=0; grep -qx 'POWER_SAVE=1' "$CONF" 2>/dev/null && save=1
+apply() {
+  local img=$1 t=(--transition-type fade --transition-duration 1)
+  [ "$save" = 1 ] && t=(--transition-type none)
+  awww img "${t[@]}" "$img"
+  if command -v matugen >/dev/null; then matugen image "$img" >/dev/null 2>&1 || true; fi
+  mkdir -p "$(dirname "$STATE")"; printf '%s\n' "$img" > "$STATE"
+}
+case "${1:-restore}" in
+  set) [ -f "${2:-}" ] || { echo "uso: $0 set FICHERO" >&2; exit 2; }; apply "$2";;
+  next)
+    mapfile -t imgs < <(find "$DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | sort)
+    [ "${#imgs[@]}" -gt 0 ] || { echo "sin imágenes en $DIR" >&2; exit 1; }
+    apply "${imgs[RANDOM % ${#imgs[@]}]}";;
+  restore) if [ -f "$STATE" ]; then apply "$(cat "$STATE")"; fi;;
+  *) echo "uso: $0 set FICHERO|next|restore" >&2; exit 2;;
+esac

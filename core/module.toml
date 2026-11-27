@@ -1,4 +1,4 @@
 name = "core"
-description = "Hyprland + Caelestia + dotfiles + microtrackd"
+description = "Hyprland (Lua) + shell Caelestia + dotfiles + microtrackd"
 requires = []
 default = true

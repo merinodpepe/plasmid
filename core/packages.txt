@@ -1,0 +1,26 @@
+# Solo repos oficiales de Ubuntu. Hyprland/quickshell: si la versión de apt es vieja,
+# hooks/install.sh avisa y deja la compilación en user space (ver docs/core.md).
+hyprland?
+quickshell?
+greetd
+tuigreet?
+kitty
+tmux
+zoxide
+git
+curl
+jq
+socat
+libnotify-bin
+pipewire
+wireplumber
+xdg-desktop-portal-hyprland?
+xwayland
+polkitd
+qt6-base-dev?
+qt6-declarative-dev?
+qt6-shadertools-dev?
+pciutils
+build-essential
+pkg-config
+cargo

@@ -1,0 +1,6 @@
+local api = require("plasmid.api")
+api.once("systemctl --user start microtrackd.service awww-daemon.service")
+api.once("qs -c caelestia")
+api.once("qs -p ~/.config/quickshell/plasmid/core/shell.qml")
+api.once("plasmid-wallpaper restore")
+api.flush_autostart()
