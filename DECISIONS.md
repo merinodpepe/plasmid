@@ -14,3 +14,4 @@ Formato: decisión — motivo — alternativa.
 10. **Proyectos/terminales**: selector con `fzf` en un kitty flotante (clase `plasmid-picker`), no un widget QML. Alternativa: picker QML en Quickshell.
 11. **Paquetes bio**: Apptainer, RStudio, IGV, ChimeraX por descarga a `~/.local/opt` (URLs marcadas `TODO-verificar-URL`); `docker.io` desde apt de Ubuntu; añadir al grupo docker es manual. Entorno `gpu.toml` extra para CUDA (conda-forge).
 12. **Repo solo local** (sin remoto): ver STATUS.md para publicarlo. Comprobar colisión del nombre "Plasmid" antes de publicar.
+13. **Dragón regenerado** con `tools/gen_dragon.py` (silueta rellena rasterizada); el borrador a mano no se leía como dragón. **GitHub**: la sesión no puede crear repos; pendiente que Pepe cree `plasmid` (privado recomendado) y haga push.
