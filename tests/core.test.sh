@@ -171,6 +171,7 @@ echo "== plasmid-wallpaper (awww y matugen falsos)"
 WP="$ROOT/core/bin/plasmid-wallpaper"
 H_WP="$TMP/home-wp"; FB="$TMP/fakebin"; LOG="$TMP/llamadas.log"
 mkdir -p "$H_WP/Pictures/Wallpapers" "$FB"
+# shellcheck disable=SC2016  # el $LOG_LLAMADAS se expande al ejecutar el falso, no aquí
 for orden in awww matugen; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG_LLAMADAS"\n' "$orden" > "$FB/$orden"
   chmod +x "$FB/$orden"

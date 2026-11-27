@@ -35,7 +35,7 @@ hw_detect() {
   elif printf '%s' "$pci" | grep -Eqi 'virtio|vmware|qxl|virtualbox|vbox|microsoft|llvmpipe|bochs|cirrus'; then
     HW_GPU_VENDOR=vm; HW_GPU_CLASS=none
   elif [ "$HW_HAS_NVIDIA" = 1 ]; then HW_GPU_VENDOR=nvidia; HW_GPU_CLASS=strong
-  elif printf '%s' "$pci" | grep -Eqi 'amd|ati|radeon'; then
+  elif printf '%s' "$pci" | grep -Eqiw 'amd|ati|radeon|advanced micro devices'; then
     HW_GPU_VENDOR=amd
     if printf '%s' "$pci" | grep -Eqi 'radeon rx|navi|radeon pro|rdna'; then HW_GPU_CLASS=strong; else HW_GPU_CLASS=ok; fi
   elif printf '%s' "$pci" | grep -qi intel; then

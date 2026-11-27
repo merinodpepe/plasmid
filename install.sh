@@ -166,9 +166,12 @@ case $CMD in
     done; log "hecho"; exit 0;;
 esac
 
-# install | add
+# install | add  (validar antes: die dentro de $(...) no aborta)
+case ${PROFILE:-} in ""|minimo|estudiante|completo) ;; *) die "perfil desconocido: $PROFILE";; esac
+for m in "${MODS[@]}"; do valid_module "$m" || die "módulo desconocido: $m"; done
 if [ "${#MODS[@]}" -eq 0 ]; then
   [ -z "$PROFILE" ] && PROFILE=$(ui_choose "Perfil de instalación" estudiante minimo estudiante completo)
+  case $PROFILE in minimo|estudiante|completo) ;; *) die "perfil desconocido: $PROFILE";; esac
   read -ra MODS <<< "$(profile_modules "$PROFILE")"
 elif [ -n "$PROFILE" ]; then
   read -ra extra <<< "$(profile_modules "$PROFILE")"; MODS+=("${extra[@]}")

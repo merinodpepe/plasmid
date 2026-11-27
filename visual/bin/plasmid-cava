@@ -17,4 +17,4 @@ ascii_max_range = 100
 bar_delimiter = 59
 frame_delimiter = 10
 CFG
-exec cava -p "$cfg"
+cava -p "$cfg"

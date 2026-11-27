@@ -23,6 +23,7 @@ no_contiene() { ! contiene "$@"; }
 # Binarios falsos: registran cada llamada en $LOG_LLAMADAS y no hacen nada más.
 FB="$TMP/fakebin"; mkdir -p "$FB"
 LOG="$TMP/llamadas.log"
+# shellcheck disable=SC2016  # el $LOG_LLAMADAS se expande al ejecutar el falso, no aquí
 for orden in gsettings notify-send zoxide matugen; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG_LLAMADAS"\n' "$orden" > "$FB/$orden"
   chmod +x "$FB/$orden"
