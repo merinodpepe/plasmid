@@ -18,6 +18,7 @@ Contenido opcional (el instalador lo procesa en este orden):
 | `qml/` | `~/.config/quickshell/plasmid/<módulo>/` |
 | `bin/` | `~/.local/bin/` |
 | `systemd/` | `~/.config/systemd/user/` (se activan con `enable`) |
+| `hooks/precheck.sh` | se ejecuta antes de copiar nada; salida != 0 omite el módulo (p. ej. consentimiento) |
 | `hooks/install.sh` | se ejecuta con `bash`; `source "$PLASMID_ROOT/lib/common.sh"` da `log run have conf_set install_tree ...` |
 | `hooks/remove.sh` | idem al quitar |
 

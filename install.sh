@@ -96,6 +96,10 @@ do_backup() {
 install_module() {
   local m=$1 dir="$ROOT/$1" hook
   log "== módulo $m: $(toml_get "$dir/module.toml" description)"
+  # precheck: salida distinta de 0 = el usuario declina; el módulo se omite sin tocar nada.
+  if [ -f "$dir/hooks/precheck.sh" ]; then
+    bash "$dir/hooks/precheck.sh" || { warn "módulo $m omitido (precheck no superado)"; return 0; }
+  fi
   apt_install_list "$dir/packages.txt"
   install_tree "$m" "$dir/dotfiles" "$PLASMID_CONF_DIR"
   install_tree "$m" "$dir/qml" "$PLASMID_CONF_DIR/quickshell/plasmid/$m"
