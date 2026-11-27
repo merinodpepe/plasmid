@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# plasmid-sec-shell: abre kitty (clase plasmid-sec) dentro del contenedor plasmid-kali.
+set -euo pipefail
+CONTAINER=plasmid-kali
+KITTY_DIR="$HOME/.config/kitty"
+
+for c in kitty distrobox; do
+  if ! command -v "$c" >/dev/null 2>&1; then
+    echo "plasmid-sec-shell: falta $c" >&2
+    exit 1
+  fi
+done
+if ! distrobox list --no-color 2>/dev/null | awk '{print $2}' | grep -x "$CONTAINER" >/dev/null; then
+  echo "plasmid-sec-shell: no existe el contenedor $CONTAINER (./install.sh add sec)" >&2
+  exit 1
+fi
+
+# Config temporal: la del usuario (si existe) más el tema del módulo, solo para esta ventana.
+conf=$(mktemp)
+trap 'rm -f "$conf"' EXIT
+if [ -f "$KITTY_DIR/kitty.conf" ]; then printf 'include %s\n' "$KITTY_DIR/kitty.conf" >> "$conf"; fi
+if [ -f "$KITTY_DIR/themes/plasmid-sec.conf" ]; then
+  printf 'include %s\n' "$KITTY_DIR/themes/plasmid-sec.conf" >> "$conf"
+fi
+
+kitty --config "$conf" --class plasmid-sec --title "plasmid-sec" -e distrobox enter -n "$CONTAINER"

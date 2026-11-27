@@ -1,2 +1,70 @@
-#!/usr/bin/env bash
-exit 0
+#!/usr/bin/env python3
+"""Vista previa en terminal de los niveles del dragón: off | save | full | all"""
+import math, os, random, sys, time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+CANDIDATES = [os.path.join(HERE, "..", "share", "dragon.txt"),
+              os.path.expanduser("~/.local/share/plasmid/visual/dragon.txt")]
+
+def load():
+    for c in CANDIDATES:
+        if os.path.isfile(c):
+            return open(c, encoding="utf-8").read().rstrip("\n").split("\n")
+    sys.exit("dragon.txt no encontrado")
+
+def paint(lines, eye_on=True, smoke=None, color=True):
+    out = []
+    for r, l in enumerate(lines):
+        row = ""
+        for c, ch in enumerate(l):
+            if ch == "O":
+                row += ("\033[1;91mO\033[0m" if eye_on else "\033[2mo\033[0m") if color else "O"
+            elif ch == "~":
+                row += " "
+            else:
+                row += ch
+        if smoke:
+            row += smoke(r)
+        out.append(row)
+    return out
+
+def show(frame, clear=True):
+    if clear and sys.stdout.isatty():
+        sys.stdout.write("\033[H")
+    sys.stdout.write("\n".join(frame) + "\n")
+    sys.stdout.flush()
+
+def level_off(lines):
+    print("\n── Apagado: imagen estática (0 FPS, 0 % GPU) ──")
+    show(paint(lines, True), clear=False)
+
+def level_save(lines, secs=2.0):
+    print("\n── Ahorro: quieto, brillo en los ojos (4 FPS) ──")
+    n = int(secs * 4) if sys.stdout.isatty() else 2
+    if sys.stdout.isatty(): sys.stdout.write("\033[2J")
+    for i in range(n):
+        show(paint(lines, eye_on=(i % 2 == 0)))
+        time.sleep(0.25)
+
+def level_full(lines, secs=3.0):
+    print("\n── Completo: respiración, humo y ojos (12 FPS, colores de matugen) ──")
+    n = int(secs * 12) if sys.stdout.isatty() else 2
+    if sys.stdout.isatty(): sys.stdout.write("\033[2J")
+    for i in range(n):
+        t = i / 12.0
+        k = int(2 + 2 * math.sin(t * 1.1))
+        def smoke(r, t=t):
+            return "  " + "".join(random.choice(" .:") for _ in range(max(0, 4 - r // 6))) if r < 6 else ""
+        frame = paint(lines, eye_on=(math.sin(t * 3) > -0.3), smoke=smoke)
+        show([" " * k + f for f in frame])
+        time.sleep(1 / 12)
+
+def main():
+    which = sys.argv[1] if len(sys.argv) > 1 else "all"
+    lines = load()
+    if which in ("off", "all"): level_off(lines)
+    if which in ("save", "all"): level_save(lines)
+    if which in ("full", "all"): level_full(lines)
+
+if __name__ == "__main__":
+    main()

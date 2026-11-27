@@ -1,0 +1,20 @@
+# Entorno de genómica: alineamiento, variantes, intervalos, QC y workflows.
+# conda-forge + bioconda, todo en user space. Se instala con `pixi install`.
+
+[workspace]
+name = "plasmid-genomica"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.12.*"
+samtools = "*"
+bcftools = "*"
+bedtools = "*"
+fastqc = "*"
+multiqc = "*"
+nextflow = "*"
+snakemake = "*"
+jupyterlab = "*"
+blast = "*"
+openjdk = "*"   # necesario para IGV y Nextflow

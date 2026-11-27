@@ -1,0 +1,6 @@
+cava
+fzf
+python3
+playerctl?
+qt6-shadertools-dev?
+libnotify-bin

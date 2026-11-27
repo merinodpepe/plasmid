@@ -103,6 +103,7 @@ install_module() {
   apt_install_list "$dir/packages.txt"
   install_tree "$m" "$dir/dotfiles" "$PLASMID_CONF_DIR"
   install_tree "$m" "$dir/qml" "$PLASMID_CONF_DIR/quickshell/plasmid/$m"
+  install_tree "$m" "$dir/share" "${XDG_DATA_HOME:-$HOME/.local/share}/plasmid/$m"
   install_tree "$m" "$dir/bin" "${HOME}/.local/bin"
   systemd_user_install "$m" "$dir/systemd" 1
   hook="$dir/hooks/install.sh"

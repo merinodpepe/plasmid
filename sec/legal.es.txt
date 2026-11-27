@@ -1,0 +1,16 @@
+MÓDULO SEC (CIBERSEGURIDAD): AVISO LEGAL Y CONSENTIMIENTO
+
+Este módulo está desactivado por defecto. Si lo aceptas, Plasmid hará lo siguiente:
+
+  1. Creará un contenedor Distrobox llamado plasmid-kali a partir de la imagen oficial docker.io/kalilinux/kali-rolling (Kali Linux).
+  2. Instalará distrobox y podman desde los repositorios oficiales de Ubuntu.
+  3. Podrá instalar dentro del contenedor el metapaquete kali-tools-top10 (herramientas de pentesting). Es opcional y te lo preguntaremos aparte.
+  4. Instalará el tema visual "aura" para la terminal (kitty) y una regla de ventana para Hyprland.
+
+Para quitarlo: ./install.sh remove sec elimina solo el contenedor plasmid-kali y los ficheros del módulo.
+
+AVISO DE USO LEGAL
+Las herramientas de este módulo sirven para auditar y atacar sistemas. Úsalas SOLO en sistemas que sean tuyos o para los que tengas permiso explícito del propietario. Probar sistemas ajenos sin autorización puede ser delito según la ley de tu país.
+Tú eres el único responsable del uso que hagas de estas herramientas. Plasmid y sus autores no se hacen responsables de usos indebidos ni de los daños derivados de ellos.
+
+Acepta solo si has leído lo anterior y estás de acuerdo con ello.

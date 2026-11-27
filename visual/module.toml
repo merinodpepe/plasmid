@@ -1,4 +1,4 @@
 name = "visual"
-description = "Visual"
+description = "Spotify (MPRIS+cava), terminales/proyectos, Modo Programación, dragón ASCII, fondo de hélice de ADN"
 requires = ["core"]
 default = false

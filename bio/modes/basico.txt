@@ -1,0 +1,7 @@
+# Modo básico: entornos pixi y CLI de bioinformática.
+pixi
+python
+R
+samtools
+bcftools
+bedtools

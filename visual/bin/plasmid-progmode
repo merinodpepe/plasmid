@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Modo Programación (Super+P): tema oscuro + fondo dragón ASCII. plasmid-progmode [on|off|toggle|status]
+set -euo pipefail
+RT="${XDG_RUNTIME_DIR:-/tmp}/plasmid"; MODE="$RT/mode"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/plasmid/wallpaper"
+mkdir -p "$RT"
+cur=normal; [ "$(cat "$MODE" 2>/dev/null || true)" = prog ] && cur=prog
+apply_theme() { # $1 = dark|light
+  if command -v gsettings >/dev/null; then
+    gsettings set org.gnome.desktop.interface color-scheme "$([ "$1" = dark ] && echo prefer-dark || echo default)" 2>/dev/null || true
+  fi
+  if command -v matugen >/dev/null && [ -f "$STATE" ]; then
+    matugen image "$(cat "$STATE")" --mode "$1" >/dev/null 2>&1 || true
+  fi
+}
+case "${1:-toggle}" in
+  status) echo "$cur"; exit 0;;
+  on) new=prog;;
+  off) new=normal;;
+  toggle) if [ "$cur" = prog ]; then new=normal; else new=prog; fi;;
+  *) echo "uso: $0 [on|off|toggle|status]" >&2; exit 2;;
+esac
+printf '%s\n' "$new" > "$MODE"
+if [ "$new" = prog ]; then apply_theme dark; else apply_theme light; fi
+if command -v notify-send >/dev/null; then
+  notify-send -t 1500 "Plasmid" "Modo Programación: $([ "$new" = prog ] && echo ON || echo OFF)" || true
+fi
+echo "$new"

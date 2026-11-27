@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# plasmid-slurm-watch: cada 10 s lee la cola SLURM del usuario, escribe
+# $XDG_RUNTIME_DIR/plasmid/slurm.json y notifica los jobs que desaparecen (estado final por sacct).
+# Si no hay squeue no falla: escribe "disponible":false y reintenta con backoff.
+# Uso: plasmid-slurm-watch [--una-vez]
+set -o pipefail
+
+INTERVALO=${PLASMID_SLURM_INTERVAL:-10}
+MAX_BACKOFF=300
+RUN_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/plasmid"
+OUT="$RUN_DIR/slurm.json"
+USUARIO=${USER:-$(id -un)}
+ONCE=0
+if [ "${1:-}" = "--una-vez" ]; then ONCE=1; fi
+
+declare -A previos=() nombres=() actuales=()
+backoff=$INTERVALO
+
+escapa() { local s=$1; s=${s//\\/\\\\}; s=${s//\"/\\\"}; printf '%s' "$s"; }
+
+escribe() { # JSON: escritura atómica
+  mkdir -p "$RUN_DIR"
+  printf '%s\n' "$1" > "$OUT.tmp" && mv -f "$OUT.tmp" "$OUT"
+}
+
+sin_squeue() {
+  escribe "{\"actualizado\":\"$(date -Is)\",\"disponible\":false,\"total\":0,\"jobs\":[]}"
+}
+
+finales() { # ID -> estado final según sacct
+  local st
+  st=$(sacct -n -P -X -j "$1" -o State 2>/dev/null | head -n1 | cut -d'|' -f1)
+  printf '%s' "${st:-desconocido}"
+}
+
+ciclo() {
+  local salida id nombre estado json cuerpo="" sep="" jobs=()
+  command -v squeue >/dev/null 2>&1 || { sin_squeue; return 1; }
+  if ! salida=$(squeue -u "$USUARIO" -h -o "%i|%j|%T" 2>/dev/null); then sin_squeue; return 1; fi
+
+  actuales=()
+  while IFS='|' read -r id nombre estado; do
+    [ -n "$id" ] || continue
+    actuales[$id]=$estado
+    nombres[$id]=$nombre
+    jobs+=("{\"id\":\"$(escapa "$id")\",\"nombre\":\"$(escapa "$nombre")\",\"estado\":\"$(escapa "$estado")\"}")
+  done <<< "$salida"
+
+  for id in "${!previos[@]}"; do
+    if [ -z "${actuales[$id]+x}" ]; then
+      notify-send -a plasmid-bio "SLURM: job $id terminado" "${nombres[$id]:-job} · estado final: $(finales "$id")" 2>/dev/null || true
+    fi
+  done
+
+  previos=()
+  for id in "${!actuales[@]}"; do previos[$id]=${actuales[$id]}; done
+
+  for json in "${jobs[@]}"; do cuerpo+="$sep$json"; sep=","; done
+  escribe "{\"actualizado\":\"$(date -Is)\",\"disponible\":true,\"total\":${#jobs[@]},\"jobs\":[$cuerpo]}"
+  return 0
+}
+
+while true; do
+  if ciclo; then
+    backoff=$INTERVALO; espera=$INTERVALO
+  else
+    espera=$backoff
+    backoff=$(( backoff * 2 > MAX_BACKOFF ? MAX_BACKOFF : backoff * 2 ))
+  fi
+  [ "$ONCE" -eq 1 ] && exit 0
+  sleep "$espera"
+done

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Gestor de proyectos: frecency con zoxide, abre/une una sesión tmux en kitty.
+#   plasmid-proj list | open DIR | pick | add DIR
+set -euo pipefail
+ROOTS=${PLASMID_PROJECT_ROOTS:-"$HOME/proyectos:$HOME/projects:$HOME/Projects:$HOME/dev:$HOME/code:$HOME/src"}
+sanitize() { printf '%s' "$1" | tr -c 'A-Za-z0-9_-' '_'; }
+in_roots() { local r; IFS=: read -ra rs <<< "$ROOTS"; for r in "${rs[@]}"; do [[ $1 == "$r"/* ]] && return 0; done; return 1; }
+
+list() {
+  # 1) directorios conocidos por zoxide dentro de las raíces (orden de frecency)
+  # 2) proyectos con .git bajo las raíces aún sin visitar
+  {
+    if command -v zoxide >/dev/null; then
+      zoxide query -l 2>/dev/null | while IFS= read -r d; do in_roots "$d" && [ -d "$d" ] && echo "$d"; done
+    fi
+    IFS=: read -ra rs <<< "$ROOTS"
+    for r in "${rs[@]}"; do [ -d "$r" ] && find "$r" -maxdepth 3 -name .git -prune -printf '%h\n' 2>/dev/null; done
+  } | awk '!seen[$0]++'
+}
+
+open_proj() {
+  local dir name; dir=$(realpath -- "${1:?uso: open DIR}"); [ -d "$dir" ] || { echo "no existe: $dir" >&2; exit 1; }
+  name=$(sanitize "$(basename "$dir")")
+  if command -v zoxide >/dev/null; then zoxide add "$dir" || true; fi
+  if [ -n "${PLASMID_PROJ_DRY:-}" ]; then echo "tmux new-session -A -s $name -c $dir"; return 0; fi
+  if [ -n "${TMUX:-}" ]; then
+    tmux has-session -t "$name" 2>/dev/null || tmux new-session -d -s "$name" -c "$dir"
+    exec tmux switch-client -t "$name"
+  fi
+  exec kitty --class plasmid-term -d "$dir" tmux new-session -A -s "$name" -c "$dir"
+}
+
+case "${1:-pick}" in
+  list) list;;
+  add) if command -v zoxide >/dev/null; then zoxide add "$(realpath -- "${2:?uso: add DIR}")"; fi;;
+  open) open_proj "${2:-}";;
+  pick)
+    sel=$(list | fzf --prompt='proyecto> ' --preview 'ls -1 {} | head -30' || true)
+    if [ -n "$sel" ]; then open_proj "$sel"; fi;;
+  *) echo "uso: $0 list|open DIR|add DIR|pick" >&2; exit 2;;
+esac

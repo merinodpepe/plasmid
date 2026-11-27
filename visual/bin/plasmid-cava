@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Emite barras de cava como líneas "v1;v2;...;vN" (0..100) para el widget de Spotify.
+set -euo pipefail
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/plasmid/config.env"
+fps=20; grep -qx 'POWER_SAVE=1' "$CONF" 2>/dev/null && fps=8
+cfg=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/plasmid-cava.XXXXXX")
+trap 'rm -f "$cfg"' EXIT
+cat > "$cfg" <<CFG
+[general]
+bars = 24
+framerate = $fps
+[output]
+method = raw
+raw_target = /dev/stdout
+data_format = ascii
+ascii_max_range = 100
+bar_delimiter = 59
+frame_delimiter = 10
+CFG
+exec cava -p "$cfg"

@@ -1,4 +1,4 @@
 name = "sec"
-description = "Ciberseguridad"
+description = "Ciberseguridad: Kali en Distrobox (opcional, requiere aceptar el aviso legal)"
 requires = ["core"]
 default = false

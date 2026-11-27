@@ -1,0 +1,9 @@
+# Solo repos oficiales de Ubuntu. "paquete?" = opcional (si falla, se avisa y sigue).
+git
+curl
+ca-certificates
+unzip
+build-essential
+libnotify-bin
+docker.io?
+slurm-client?

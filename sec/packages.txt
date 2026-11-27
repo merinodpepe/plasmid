@@ -1,0 +1,5 @@
+# Módulo sec: herramientas del host (repos oficiales de Ubuntu).
+distrobox
+podman
+yad?
+zenity?

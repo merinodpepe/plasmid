@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Gestor de terminales (kitty + tmux): plasmid-term new [nombre] | list | attach NOMBRE | pick
+set -euo pipefail
+sanitize() { printf '%s' "$1" | tr -c 'A-Za-z0-9_-' '_'; }
+launch() { # nombre [dir]
+  local name dir=${2:-$HOME}; name=$(sanitize "$1")
+  if [ -n "${PLASMID_TERM_DRY:-}" ]; then echo "kitty tmux new-session -A -s $name -c $dir"; return 0; fi
+  exec kitty --class plasmid-term -d "$dir" tmux new-session -A -s "$name" -c "$dir"
+}
+case "${1:-new}" in
+  new) launch "${2:-term-$(date +%H%M%S)}";;
+  list) tmux list-sessions -F '#{session_name}	#{session_windows} ventanas	#{?session_attached,adjunta,libre}' 2>/dev/null || true;;
+  attach) [ -n "${2:-}" ] || { echo "uso: $0 attach NOMBRE" >&2; exit 2; }; launch "$2";;
+  pick)
+    sel=$(tmux list-sessions -F '#{session_name}' 2>/dev/null | fzf --prompt='sesión> ' || true)
+    if [ -n "$sel" ]; then launch "$sel"; fi;;
+  *) echo "uso: $0 new [nombre]|list|attach NOMBRE|pick" >&2; exit 2;;
+esac

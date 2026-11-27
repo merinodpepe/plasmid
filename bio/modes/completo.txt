@@ -1,0 +1,21 @@
+# Modo completo = estándar + estructuras, BLAST local y CUDA.
+# cuda solo se instala si PLASMID_HAS_NVIDIA=1 (el hook lo filtra).
+pixi
+python
+R
+samtools
+bcftools
+bedtools
+rstudio
+jupyter
+docker
+apptainer
+nextflow
+snakemake
+igv
+fastqc
+multiqc
+pymol
+chimerax
+blast
+cuda

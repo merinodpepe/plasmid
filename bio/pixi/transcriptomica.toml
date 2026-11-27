@@ -1,0 +1,19 @@
+# Entorno de transcriptómica: R con Bioconductor y cuantificadores de RNA-seq.
+# RStudio (descarga aparte) usa este R.
+
+[workspace]
+name = "plasmid-transcriptomica"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[dependencies]
+r-base = "4.4.*"
+r-tidyverse = "*"
+r-biocmanager = "*"
+bioconductor-deseq2 = "*"
+bioconductor-edger = "*"
+bioconductor-limma = "*"
+bioconductor-tximport = "*"
+salmon = "*"
+star = "*"
+hisat2 = "*"

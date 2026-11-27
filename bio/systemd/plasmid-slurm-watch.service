@@ -1,0 +1,12 @@
+[Unit]
+Description=Plasmid: vigilancia de jobs SLURM (módulo bio)
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/plasmid-slurm-watch
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target
