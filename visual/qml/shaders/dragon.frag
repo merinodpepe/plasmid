@@ -1,6 +1,7 @@
 #version 440
 // Dragón ASCII en shader: la máscara (1 píxel = 1 celda) elige el glifo procedural de cada celda.
-// level: 1 = Ahorro (quieto, brillo en ojos), 2 = Completo (respiración + humo). Colores de matugen.
+// Dragón gigante que asoma por la derecha y lanza fuego hacia la izquierda. Rejilla = pantalla completa.
+// level: 1 = Ahorro (quieto, brillo en ojos), 2 = Completo (respiración + fuego + brasas). Colores de matugen.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
@@ -53,8 +54,8 @@ void main() {
     bool full = level > 1.5;
     // Respiración: escala suave alrededor del pecho (solo nivel completo).
     if (full) {
-        vec2 c = vec2(0.5, 0.55);
-        float s = 1.0 + 0.012 * sin(time * 1.1);
+        vec2 c = vec2(1.0, 0.6);
+        float s = 1.0 + 0.006 * sin(time * 0.9);
         uv = (uv - c) / s + c;
     }
     vec2 cellF = uv * grid;
@@ -80,25 +81,34 @@ void main() {
     if (m.g > 0.5) {
         float pulse = 0.65 + 0.35 * sin(time * (full ? 3.0 : 2.0));
         float g = max(glyph(q, 9), 0.0);
-        col = cTertiary.rgb * (1.0 + pulse);
+        col = mix(vec3(1.0, 0.45, 0.1), cTertiary.rgb, 0.25) * (1.0 + pulse);
         a = max(a, g * pulse);
     }
-    // Humo: columnas de ruido que suben desde los emisores.
-    if (full) {
-        float smoke = 0.0;
-        for (int k = 1; k <= 9; k++) {
-            float fk = float(k);
-            float sway = sin(time * 1.3 + fk * 0.8) * fk * 0.35 + fk * 0.6;
-            smoke += emitterAt(cell + vec2(sway, fk)) * (1.0 - fk / 10.0);
+    // Fuego: sale de los emisores (frente de la boca) hacia la izquierda, en cono que se ensancha.
+    if (full && body <= 0.0) {
+        float fire = 0.0;
+        for (int k = 1; k <= 36; k++) {
+            float fk = float(k) * 1.8;
+            float spread = fk * 0.30;
+            for (int j = -1; j <= 1; j++) {
+                float off = float(j) * spread * 0.55 + sin(time * 1.6 + fk * 0.22 + float(j) * 1.9) * spread * 0.45 - fk * 0.04;
+                fire += emitterAt(cell + vec2(fk, off)) * pow(1.0 - float(k) / 37.0, 1.4);
+            }
         }
-        float n = vnoise(cell * 0.55 + vec2(0.0, time * 1.8));
-        float sd = clamp(smoke * n * 1.6, 0.0, 1.0);
-        int sl = int(floor(sd * 4.0 + 0.5));
-        float sg = glyph(q, sl);
-        if (sg > 0.0 && body <= 0.0) {
-            col = mix(cSurface.rgb, vec3(1.0), 0.55);
-            a = sg * 0.55 * sd;
+        fire = clamp(fire * 1.5, 0.0, 1.0);
+        float n = vnoise(vec2(cell.x * 0.20 + time * 5.0, cell.y * 0.55 + sin(cell.x * 0.07 + time * 0.5) * 2.0));
+        float n2 = vnoise(vec2(cell.x * 0.45 + time * 9.0, cell.y * 0.9));
+        float fd = clamp(fire * (0.15 + 1.5 * n) + (n2 - 0.5) * 0.25 * fire, 0.0, 1.0);
+        int fl = int(floor(fd * 7.0 + 0.5));
+        float fg = glyph(q, fl);
+        if (fg > 0.0) {
+            vec3 hot = vec3(1.0, 0.95, 0.6), mid = vec3(1.0, 0.45, 0.08), cool = vec3(0.55, 0.08, 0.02);
+            col = fd > 0.6 ? mix(mid, hot, (fd - 0.6) / 0.4) : mix(cool, mid, fd / 0.6);
+            a = fg * clamp(0.35 + fd, 0.0, 1.0);
         }
+        // Brasas sueltas
+        float em = hash21(cell + floor(time * 6.0));
+        if (fire > 0.04 && em > 0.992) { col = vec3(1.0, 0.7, 0.2); a = max(a, glyph(q, 1)); }
     }
     fragColor = vec4(col * a, a) * qt_Opacity;
 }

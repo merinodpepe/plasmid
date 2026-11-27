@@ -66,7 +66,9 @@ check "mkmask.py genera la máscara" python3 -I "$ROOT/tools/mkmask.py" "$ROOT/v
 cat > "$TMP/verifica_png.py" <<'PY'
 import struct, sys, zlib
 arte_path, png_path = sys.argv[1], sys.argv[2]
-arte = open(arte_path, encoding="utf-8").read().rstrip("\n").split("\n")
+arte = open(arte_path, encoding="utf-8").read().split("\n")
+if arte and arte[-1] == "":
+    arte.pop()
 data = open(png_path, "rb").read()
 errores = []
 
@@ -86,8 +88,8 @@ if b"IHDR" not in trozos or b"IDAT" not in trozos or b"IEND" not in trozos:
     errores.append("faltan chunks IHDR/IDAT/IEND")
 else:
     w, h, depth, ctype, comp, filt, inter = struct.unpack(">IIBBBBB", trozos[b"IHDR"][0])
-    ancho_esperado = max(len(l) for l in arte) + 3   # PAD_RIGHT = 3
-    alto_esperado = 8 + len(arte)                    # PAD_TOP = 8
+    ancho_esperado = max(len(l) for l in arte)   # sin margen: la rejilla cubre la pantalla
+    alto_esperado = len(arte)
     if (w, h) != (ancho_esperado, alto_esperado):
         errores.append(f"dimensiones {w}x{h}, esperado {ancho_esperado}x{alto_esperado}")
     if (depth, ctype) != (8, 6):
@@ -101,8 +103,6 @@ else:
             errores.append("filtro PNG distinto de 'none' (no lo genera mkmask)")
         px = [f[1:] for f in filas]
         # 8 filas de margen superior: totalmente transparentes
-        if any(any(p[3::4]) for p in px[:8]):
-            errores.append("el margen superior no es transparente")
         # canal G = ojos ('O' o '0'); B = emisor de humo ('~')
         ojos = sum(l.count("O") + l.count("0") for l in arte)
         humo = sum(l.count("~") for l in arte)

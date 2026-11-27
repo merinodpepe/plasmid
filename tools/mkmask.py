@@ -15,7 +15,7 @@ def density(ch):
         return 90
     return 190  # trazos de línea (/ \ _ | ( ) ' ` , - etc.)
 
-PAD_TOP, PAD_RIGHT = 8, 3   # margen para el humo y el aliento
+PAD_TOP, PAD_RIGHT = 0, 0   # la rejilla ya cubre toda la pantalla
 
 def build(lines):
     lines = [""] * PAD_TOP + lines
@@ -38,7 +38,9 @@ def png(w, h, raw):
             + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 def main(src, dst):
-    lines = open(src, encoding="utf-8").read().rstrip("\n").split("\n")
+    lines = open(src, encoding="utf-8").read().split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()   # solo el salto final; las filas vacías cuentan (la rejilla cubre la pantalla)
     w, h, raw = build(lines)
     open(dst, "wb").write(png(w, h, raw))
     print(f"{dst}: {w}x{h}")

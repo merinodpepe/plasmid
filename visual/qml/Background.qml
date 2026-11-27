@@ -88,9 +88,7 @@ Scope {
             Item {
                 id: dragonBox
                 visible: root.mode === "prog"
-                anchors { right: parent.right; bottom: parent.bottom; margins: 24 }
-                height: parent.height * 0.7
-                width: height * (maskImg.sourceSize.width > 0 ? maskImg.sourceSize.width / (maskImg.sourceSize.height * 2) : 1.4)
+                anchors.fill: parent   // la rejilla de la máscara cubre toda la pantalla (16:9)
 
                 ShaderEffect {
                     anchors.fill: parent
