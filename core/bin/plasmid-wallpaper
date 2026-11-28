@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# plasmid-wallpaper [set FILE | next | restore]: awww + matugen. En modo ahorro, sin transiciones.
+# plasmid-wallpaper [set FILE | next | restore | list | scheme [NOMBRE]]: awww + matugen. En modo ahorro, sin transiciones.
 set -euo pipefail
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/plasmid/config.env"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/plasmid/wallpaper"
 DIR="${PLASMID_WALLPAPERS:-$HOME/Pictures/Wallpapers}"
+SCHEME="${XDG_STATE_HOME:-$HOME/.local/state}/plasmid/scheme"
 save=0; grep -qx 'POWER_SAVE=1' "$CONF" 2>/dev/null && save=1
 apply() {
   local img=$1 t=(--transition-type fade --transition-duration 1)
   [ "$save" = 1 ] && t=(--transition-type none)
   awww img "${t[@]}" "$img"
-  if command -v matugen >/dev/null; then matugen image "$img" >/dev/null 2>&1 || true; fi
+  if command -v matugen >/dev/null; then matugen image "$img" -t "$(cat "$SCHEME" 2>/dev/null || echo scheme-tonal-spot)" >/dev/null 2>&1 || true; fi
   mkdir -p "$(dirname "$STATE")"; printf '%s\n' "$img" > "$STATE"
 }
 case "${1:-restore}" in
@@ -18,6 +19,13 @@ case "${1:-restore}" in
     mapfile -t imgs < <(find "$DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | sort)
     [ "${#imgs[@]}" -gt 0 ] || { echo "sin imágenes en $DIR" >&2; exit 1; }
     apply "${imgs[RANDOM % ${#imgs[@]}]}";;
+  list) find "$DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | sort;;
+  scheme)
+    if [ -n "${2:-}" ]; then
+      case $2 in scheme-tonal-spot|scheme-vibrant|scheme-expressive|scheme-fidelity|scheme-monochrome|scheme-neutral|scheme-rainbow|scheme-fruit-salad) ;; *) echo "esquema desconocido" >&2; exit 2;; esac
+      mkdir -p "$(dirname "$SCHEME")"; printf '%s\n' "$2" > "$SCHEME"
+      if [ -f "$STATE" ]; then apply "$(cat "$STATE")"; fi
+    else cat "$SCHEME" 2>/dev/null || echo scheme-tonal-spot; fi;;
   restore) if [ -f "$STATE" ]; then apply "$(cat "$STATE")"; fi;;
-  *) echo "uso: $0 set FICHERO|next|restore" >&2; exit 2;;
+  *) echo "uso: $0 set FICHERO|next|restore|list|scheme [NOMBRE]" >&2; exit 2;;
 esac

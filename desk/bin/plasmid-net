@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# plasmid-net status|wifi-scan|wifi-connect SSID|wifi-toggle|bt-list|bt-connect MAC|bt-disconnect MAC|bt-toggle
+# Backends: NetworkManager (nmcli) y BlueZ (bluetoothctl). Salida JSON.
+# Sin pipefail: un backend ausente o sin controladora (bluetoothctl sale con 1) no debe abortar el JSON.
+set -eu
+case "${1:-status}" in
+  status)
+    wifi=$(nmcli -t -f WIFI g 2>/dev/null || echo desconocido)
+    act=$(nmcli -t -f ACTIVE,SSID,SIGNAL dev wifi 2>/dev/null | awk -F: '$1=="sí"||$1=="yes"{print $2":"$3; exit}')
+    bt=$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2}')
+    jq -nc --arg w "$wifi" --arg a "${act%%:*}" --arg s "${act##*:}" --arg b "${bt:-no}" \
+      '{wifi_on:($w=="enabled"or $w=="activado"),ssid:$a,signal:($s|tonumber? // 0),bt_on:($b=="yes")}';;
+  wifi-scan)
+    nmcli -t -f SSID,SIGNAL,SECURITY,ACTIVE dev wifi list --rescan auto 2>/dev/null | awk -F: 'length($1)>0 && !seen[$1]++' \
+      | jq -R -s -c 'split("\n")|map(select(length>0)|split(":")|{ssid:.[0],signal:(.[1]|tonumber? // 0),secure:(.[2]!=""),active:(.[3]=="sí" or .[3]=="yes")})|sort_by(-.signal)|.[0:8]';;
+  wifi-connect) nmcli dev wifi connect "${2:?SSID}" >/dev/null && echo '{"ok":true}' || echo '{"ok":false}';;
+  wifi-toggle) if [ "$(nmcli -t -f WIFI g)" = enabled ]; then nmcli radio wifi off; else nmcli radio wifi on; fi;;
+  bt-list)
+    bluetoothctl devices 2>/dev/null | while read -r _ mac name; do
+      c=$(bluetoothctl info "$mac" 2>/dev/null | awk '/Connected:/{print $2}')
+      jq -nc --arg m "$mac" --arg n "$name" --arg c "${c:-no}" '{mac:$m,name:$n,connected:($c=="yes")}'
+    done | jq -s -c '.';;
+  bt-connect) bluetoothctl connect "${2:?MAC}" >/dev/null && echo '{"ok":true}' || echo '{"ok":false}';;
+  bt-disconnect) bluetoothctl disconnect "${2:?MAC}" >/dev/null && echo '{"ok":true}' || echo '{"ok":false}';;
+  bt-toggle) if bluetoothctl show | grep -q 'Powered: yes'; then bluetoothctl power off; else bluetoothctl power on; fi >/dev/null;;
+  *) echo "uso: $0 status|wifi-scan|wifi-connect SSID|wifi-toggle|bt-list|bt-connect MAC|bt-disconnect MAC|bt-toggle" >&2; exit 2;;
+esac

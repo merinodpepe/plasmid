@@ -8,6 +8,7 @@
 - `sec`: consentimiento (yad/zenity/gum), Kali en Distrobox, desactivado por defecto.
 - Fase 2 estática: `layout` (editor de layout) y `graph` (grafo de conectividad).
 - `iso/build.sh` (live-build): config generada y validada con --dry-run/--config-only; **ISO NO construida** (necesita root, ~15 GB y mirror 26.04; nombre de suite `resolute` sin verificar).
+- **Fase diseño (módulo `desk`, instalado por defecto en Estudiante y Completo)**: barra superior de píldoras, panel central (reloj, calendario, tiempo con arco horario, medidores), tiempo de pantalla (microtrackd + SQLite), radial Wi-Fi/Bluetooth, ecualizador 10 bandas (EasyEffects), reproductor expandido (carátula, brillo del color dominante, letras LRCLIB, "Recientes"), carrusel de fondos + esquemas matugen, bloqueo (ext-session-lock + PAM), panel de energía/pantalla, overview de workspaces, estilo de ventanas (sombras, borde degradado, blur). `nala` instalado por el núcleo. Sintaxis QML validada con qmllint de PySide6 (sin módulos Quickshell); **nada visual visto** (solo mocks HTML en `tools/preview/desk_mock.html`).
 - Pendiente a propósito: gazehandd (seguimiento de mirada/manos).
 
 - Probar: dragón rojo con CPU caliente (`stress-ng --cpu 0`) y ver cpu_temp en `echo "{\"cmd\":\"get\"}" | socat - UNIX:$XDG_RUNTIME_DIR/plasmid/microtrackd.sock`
@@ -21,6 +22,8 @@
 7. URLs de RStudio/IGV/ChimeraX/Apptainer (`TODO-verificar-URL`), pixi envs, SLURM real.
 8. `sec`: ventana de consentimiento y Kali en Distrobox.
 9. Congelado por microtrackd con Hyprland real (cobertura, batería, reducir movimiento).
+
+10. `desk`: atajos SUPER+C/T/N/E/M/X/Tab/Shift+W, bloqueo SUPER+L (PAM `password.conf`; ¡prueba con una TTY abierta por si falla!), APIs Quickshell (`Hyprland.toplevels`, `ScreencopyView`, `PamContext`, `IpcHandler`), `hl.layer_rule`, desactivar la barra de Caelestia para que no se duplique (clave de config sin verificar), `plasmid-eq` con EasyEffects, `plasmid-net` con nmcli/bluetoothctl, tiempo de pantalla tras unas horas de uso, `nala` instalado.
 
 ## Publicar el repo
 Repo git local en `plasmid/` (rama main). Crear el repo en GitHub (comprobar colisión del nombre) y: `git remote add origin <url> && git push -u origin main`.

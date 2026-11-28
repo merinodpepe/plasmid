@@ -24,3 +24,14 @@ Formato: decisión — motivo — alternativa.
 - microtrackd publica `cpu_temp` (máx. de hwmon/thermal, °C), `cpu_load`, `ram` (0..1, de /proc) y `heat` (45 °C=0 … 85 °C=1), sondeo cada 4 s, cuantizados para no saturar eventos.
 - Shader: `heat` vira el fuego de amarillo pálido → naranja → rojo; `load` intensifica la llama; `ram` acelera el latido del ojo. Solo nivel Completo (el fuego no existe en Ahorro). Se congela igual que antes (freeze).
 - Alternativa descartada: umbrales de temperatura configurables (se pueden añadir en config.env si hace falta).
+14. **`nala` viene instalado** (lectura: frontend apt, paquete `nala?` del núcleo; el hook avisa si apt no lo ofrece). Alternativa: que además `install.sh` use nala para instalar; no se hizo para no depender de él.
+15. **Módulo nuevo `desk`** (default=true; en perfiles Estudiante y Completo, no en Mínimo, que sigue siendo solo núcleo). Pepe pidió todo instalado salvo seguimiento de mirada/manos. Alternativa: meterlo en `core`.
+16. **Barra propia de Plasmid** (segunda instancia Quickshell, como el resto) en vez de modificar Caelestia; hay que apagar la barra de Caelestia. Alternativa: forkear Caelestia y editar su `Bar.qml`.
+17. **Tiempo de pantalla en microtrackd** (SQLite con `rusqlite` bundled, cuenta 1 s a la clase activa, sin detección de inactividad). Alternativa: ActivityWatch (más pesado). Mejora pendiente: detener la cuenta si no hay input (idle).
+18. **Ecualizador = EasyEffects** (preset generado `plasmid-eq`), no filter-chain propio. Alternativa: `libpipewire-module-filter-chain` con `pw-cli` (más ligero, sin GUI de terceros).
+19. **Letras: LRCLIB** (por línea; el resaltado por palabra se reparte por longitud, es estimado). **"Cola" = Recientes**: MPRIS no expone la cola de Spotify; la cola real exige Web API con OAuth.
+20. **Bloqueo propio** (`WlSessionLock` + PAM) con `plasmid-lock` que cae a Caelestia si `desk` no está. Riesgo de bloqueo permanente si PAM falla: probar con TTY abierta.
+21. **Zellij vs tmux**: se mantiene tmux (decisión de Pepe pendiente en otro hilo); no se reescribió nada.
+22. **Radial de red**: `plasmid-net` propio (nmcli/bluetoothctl). El módulo `graph` no se reutiliza (es un grafo de conectividad, otro propósito).
+23. **Mocks**: `tools/preview/desk_mock.html` es HTML estático, aproximación de diseño; no refleja el render real de Quickshell.
+

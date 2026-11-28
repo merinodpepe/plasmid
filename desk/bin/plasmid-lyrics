@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# plasmid-lyrics ARTISTA TÍTULO [DURACIÓN_s]: letras sincronizadas de LRCLIB (https://lrclib.net, gratis, sin clave).
+# Salida JSON: {"synced":true,"lines":[{"t":12.5,"text":"..."}]} o {"synced":false,"plain":"..."}; caché local.
+set -euo pipefail
+artist=${1:?artista}; title=${2:?título}; dur=${3:-}
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/plasmid/lyrics"; mkdir -p "$CACHE"
+key=$(printf '%s|%s' "$artist" "$title" | sha1sum | cut -c1-16)
+[ -f "$CACHE/$key.json" ] && { cat "$CACHE/$key.json"; exit 0; }
+args=(--get --data-urlencode "artist_name=$artist" --data-urlencode "track_name=$title")
+[ -n "$dur" ] && args+=(--data-urlencode "duration=${dur%.*}")
+raw=$(curl -fsS --max-time 8 -A "plasmid-desk (https://github.com/plasmid)" "${args[@]}" https://lrclib.net/api/get 2>/dev/null) || { echo '{"synced":false,"plain":""}'; exit 0; }
+jq -c '
+  if (.syncedLyrics // "") != "" then
+    {synced:true, lines:[.syncedLyrics|split("\n")[]|capture("^\\[(?<m>[0-9]+):(?<s>[0-9.]+)\\](?<x>.*)$")?|{t:((.m|tonumber)*60+(.s|tonumber)),text:(.x|ltrimstr(" "))}]}
+  else {synced:false, plain:(.plainLyrics // "")} end' <<<"$raw" | tee "$CACHE/$key.json"

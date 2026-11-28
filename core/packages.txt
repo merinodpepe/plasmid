@@ -8,6 +8,8 @@ kitty
 tmux
 zoxide
 git
+nala?
+sqlite3?
 curl
 jq
 socat

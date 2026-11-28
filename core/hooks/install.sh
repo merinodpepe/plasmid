@@ -7,6 +7,10 @@ BIN="$HOME/.local/bin"
 CAELESTIA_REPO=${PLASMID_SHELL_REPO:-https://github.com/caelestia-dots/shell.git}
 CAELESTIA_DIR="${PLASMID_CONF_DIR}/quickshell/caelestia"
 
+check_nala() {
+  have nala || warn "nala no está disponible en apt (debería venir instalado por defecto): instálalo a mano o revisa los repos."
+}
+
 check_versions() {
   if have Hyprland; then
     v=$(Hyprland --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+' | head -n1 || true)
@@ -47,6 +51,7 @@ ensure_user_override() {
   if [ ! -f "$f" ] && [ "$PLASMID_DRY" != 1 ]; then printf -- '-- Tus overrides de Hyprland (Plasmid no pisa este fichero)\n' > "$f"; fi
 }
 
+check_nala
 check_versions
 build_microtrackd
 cargo_user_install awww awww
