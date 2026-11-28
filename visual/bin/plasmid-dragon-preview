@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Vista previa en terminal de los niveles del dragón: off | save | full | all"""
-import math, os, random, sys, time
+import json, math, os, random, sys, time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 CANDIDATES = [os.path.join(HERE, "..", "share", "dragon.txt"),
@@ -12,22 +12,49 @@ def load():
             return open(c, encoding="utf-8").read().rstrip("\n").split("\n")
     sys.exit("dragon.txt no encontrado")
 
+def regions():
+    for c in CANDIDATES:
+        r = os.path.join(os.path.dirname(c), "dragon.regions.json")
+        if os.path.isfile(r):
+            return json.load(open(r, encoding="utf-8"))
+    return None
+
+REG = regions()
+
+def flags(c, r, w):
+    """(ojo, fuego) de la celda según dragon.regions.json."""
+    if not REG:
+        return False, False
+    x = (w - 1 - c if REG.get("mirrored") else c) + 0.5
+    y = r + 0.5
+    e = REG["eye"]
+    dx, dy = x - e["cx"], y - e["cy"]
+    cs, sn = math.cos(-e["rot"]), math.sin(-e["rot"])
+    u, v = dx * cs - dy * sn, dx * sn + dy * cs
+    eye = (u / e["rx"]) ** 2 + (v / e["ry"]) ** 2 <= 1
+    poly, inside, j = REG["fire"], False, len(REG["fire"]) - 1
+    for i in range(len(poly)):
+        xi, yi = poly[i]; xj, yj = poly[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return eye, inside
+
 def paint(lines, eye_on=True, smoke=None, color=True):
     out = []
+    w = max(len(l) for l in lines)
     for r, l in enumerate(lines):
         row = ""
         for c, ch in enumerate(l):
-            fire_row = l.strip() and set(l.replace(" ", "")) == {"\\"}
-            if ch == "o":
-                row += ("\033[1;91mO\033[0m" if eye_on else "\033[2mo\033[0m") if color else "o"
-            elif ch == "\\" and fire_row and smoke is not None:   # nivel completo: el abanico arde
-                row += "\033[%sm\\\033[0m" % random.choice(("1;93", "33", "91", "31"))
-            elif ch == "~":
-                row += " "
+            eye, fire = flags(c, r, w)
+            if ch == " ":
+                row += ch
+            elif eye and color:
+                row += "\033[1;91m%s\033[0m" % ch if eye_on else "\033[2m%s\033[0m" % ch
+            elif fire and smoke is not None and color:   # nivel completo: el chorro arde
+                row += "\033[%sm%s\033[0m" % (random.choice(("1;93", "33", "91", "31")), ch)
             else:
                 row += ch
-        if smoke:
-            row += smoke(r)
         out.append(row)
     return out
 

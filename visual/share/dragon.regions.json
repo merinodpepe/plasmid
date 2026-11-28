@@ -1,0 +1,8 @@
+{
+  "comentario": "Regiones del dragón en coordenadas del lienzo 232x103 (sin espejo). mirrored=true: dragon.txt está espejado.",
+  "grid": [232, 103],
+  "mirrored": true,
+  "ramp": " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#S%MW&8%B@$",
+  "eye": { "cx": 77.5, "cy": 30.8, "rx": 7.5, "ry": 4.2, "rot": -0.18 },
+  "fire": [[86,48],[130,49],[175,53],[226,54],[214,67],[230,74],[216,84],[228,97],[200,98],[165,92],[132,78],[86,61]]
+}

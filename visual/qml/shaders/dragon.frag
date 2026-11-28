@@ -10,8 +10,8 @@ layout(std140, binding = 0) uniform buf {
     float time;
     float level;
     vec2 grid;       // columnas, filas de la máscara
-    float fireTop;   // fila donde empieza el abanico de fuego
-    float fireH;     // filas del abanico
+    float fireX;     // columna de la boca (origen del fuego)
+    float fireLen;   // longitud del chorro en columnas
     vec4 cPrimary;
     vec4 cSecondary;
     vec4 cTertiary;
@@ -72,7 +72,7 @@ void main() {
     bool full = level > 1.5;
     // Respiración: escala suave alrededor del pecho (solo nivel completo).
     if (full) {
-        vec2 c = vec2(0.3, 0.5);
+        vec2 c = vec2(0.95, 0.7);
         float s = 1.0 + 0.006 * sin(time * 0.9);
         uv = (uv - c) / s + c;
     }
@@ -98,7 +98,7 @@ void main() {
     // Ojos: brillo pulsante (4 FPS en ahorro, 12 FPS en completo).
     if (m.g > 0.5) {
         float pulse = 0.65 + 0.35 * sin(time * (full ? 3.0 : 2.0));
-        float g = max(glyph(q, 9), 0.0);
+        float g = max(glyph(q, 8), 0.0);
         col = mix(vec3(1.0, 0.45, 0.1), cTertiary.rgb, 0.25) * (1.0 + pulse);
         a = max(a, g * pulse);
     }
@@ -111,24 +111,24 @@ void main() {
             col = vec3(1.0, 0.5, 0.15); a = glyph(q, 2) * (0.35 + 0.4 * pulse);
         }
     }
-    // Fuego: las filas de "\" de la máscara (canal B) se animan como rayos diagonales que fluyen hacia abajo-derecha.
+    // Fuego: las celdas del canal B (región del chorro) se animan, fluyendo desde la boca hacia la izquierda.
     if (m.b > 0.5 && m.a > 0.5) {
         if (full) {
-            vec2 pn = cell * vec2(0.16, 0.30) - vec2(1.0, 1.0) * time * 1.6;
+            vec2 pn = vec2(cell.x * 0.16 + time * 5.0, cell.y * 0.35 - time * 0.9);
             float n = vnoise(pn) * 0.65 + vnoise(pn * 2.3 + 7.0) * 0.35;
-            float heat = clamp(1.15 - (cell.y - fireTop) / max(fireH, 1.0), 0.0, 1.0);
-            float fd = clamp(n * 1.5 * (0.35 + 0.9 * heat), 0.0, 1.0);
-            float fg = rayGlyphBack(q, fd);
+            float heat = clamp(1.0 - (fireX - cell.x) / fireLen, 0.0, 1.0);
+            float fd = clamp(d * (0.45 + 1.25 * n) * (0.55 + 0.7 * heat), 0.0, 1.0);
+            float fg = glyph(q, int(floor(fd * 7.0 + 0.5)));
             vec3 hot = vec3(1.0, 0.95, 0.6), mid = vec3(1.0, 0.45, 0.08), cool = vec3(0.6, 0.1, 0.03);
-            col = fd > 0.6 ? mix(mid, hot, (fd - 0.6) / 0.4) : mix(cool, mid, fd / 0.6);
+            col = fd > 0.55 ? mix(mid, hot, (fd - 0.55) / 0.45) : mix(cool, mid, fd / 0.55);
             a = fg * clamp(0.3 + fd, 0.0, 1.0);
-            body = 0.0;
+            if (hash21(cell + floor(time * 6.0)) > 0.993 && fd > 0.1) { col = vec3(1.0, 0.7, 0.2); a = max(a, glyph(q, 1)); }
         } else {
-            col = mix(cSecondary.rgb, cPrimary.rgb, 0.5); a = rayGlyphBack(q, 0.6) * 0.8;
+            col = mix(cSecondary.rgb, cPrimary.rgb, 0.6); a = glyph(q, l) * 0.9;
         }
     }
     // Brillo que recorre el abanico superior (solo completo)
-    if (full && m.b < 0.5 && d > 0.05 && d < 0.35) {
+    if (full && m.b < 0.5 && d > 0.05 && d < 0.30) {
         float sh = vnoise(cell * 0.12 + vec2(time * 0.6, -time * 0.3));
         col = mix(col, cPrimary.rgb, smoothstep(0.55, 0.9, sh) * 0.9 + 0.1);
     }

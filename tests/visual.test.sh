@@ -108,10 +108,16 @@ else:
         humo = sum(l.count("~") + (l.count("\\") if l.strip() and set(l.replace(" ", "")) == {"\\"} else 0) for l in arte)
         g_ojos = sum(1 for fila in px for i in range(0, len(fila), 4) if fila[i + 1] == 255)
         b_humo = sum(1 for fila in px for i in range(0, len(fila), 4) if fila[i + 2] == 255)
-        if g_ojos != ojos:
-            errores.append(f"canal G (ojos) con {g_ojos} píxeles, esperados {ojos}")
-        if b_humo != humo:
-            errores.append(f"canal B (humo) con {b_humo} píxeles, esperados {humo}")
+        import os
+        if os.path.isfile(os.path.splitext(arte_path)[0] + ".regions.json"):
+            # con regiones (ojo elíptico y polígono de fuego) los canales son geométricos: solo comprobamos que existen
+            if g_ojos == 0 or b_humo == 0:
+                errores.append(f"regiones vacías: ojos={g_ojos} fuego={b_humo}")
+        else:
+            if g_ojos != ojos:
+                errores.append(f"canal G (ojos) con {g_ojos} píxeles, esperados {ojos}")
+            if b_humo != humo:
+                errores.append(f"canal B (humo) con {b_humo} píxeles, esperados {humo}")
 print("ERRORES: " + "; ".join(errores) if errores else f"OK {w}x{h}")
 sys.exit(1 if errores else 0)
 PY
@@ -192,7 +198,7 @@ check "off muestra el dragón estático" grep -qF "Apagado" "$TMP/dragon-off.txt
 check "save muestra el nivel de ahorro" grep -qF "Ahorro" "$TMP/dragon-save.txt"
 check "full muestra el nivel completo" grep -qF "Completo" "$TMP/dragon-full.txt"
 sed 's/\x1b\[[0-9;]*m//g' "$TMP/dragon-full.txt" > "$TMP/dragon-full-plain.txt"
-check "full dibuja el arte (contiene el abanico de fuego)" grep -qF '\  \  \' "$TMP/dragon-full-plain.txt"
+check "full colorea el chorro de fuego (ANSI naranja)" grep -q $'\033\\[1;93m' "$TMP/dragon-full.txt"
 
 echo "== plasmid-cava"
 CV="$ROOT/visual/bin/plasmid-cava"
