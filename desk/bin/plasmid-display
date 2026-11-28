@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# plasmid-display list | set ANCHOxALTO@HZ | brightness [N%] : modos de monitor (hyprctl) y brillo (brightnessctl).
+set -euo pipefail
+case "${1:-list}" in
+  list) hyprctl -j monitors | jq -c '[.[]|select(.focused)|{name,current:"\(.width)x\(.height)@\(.refreshRate|round)Hz",modes:.availableModes}]|.[0]';;
+  set) mon=$(hyprctl -j monitors | jq -r '.[]|select(.focused).name'); hyprctl keyword monitor "$mon,${2:?modo},auto,auto" >/dev/null;;
+  brightness)
+    if [ -n "${2:-}" ]; then brightnessctl -q set "$2"; fi
+    brightnessctl -m | awk -F, '{gsub("%","",$4); print $4}';;
+  *) echo "uso: $0 list|set MODO|brightness [N%]" >&2; exit 2;;
+esac

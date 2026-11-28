@@ -21,6 +21,8 @@ Fuente: `core/` (ver `core/module.toml`, `core/packages.txt`, `core/hooks/instal
 | `~/.config/hypr/user.lua` | | fichero de overrides del usuario; no se sobrescribe |
 | `~/Pictures/Wallpapers/` | | carpeta de fondos para `plasmid-wallpaper next` |
 
+`nala` viene instalado por defecto (paquete `nala?` del núcleo, frontend de apt). Si apt no lo ofrece, el hook avisa (`check_nala`) y hay que instalarlo a mano.
+
 El hook avisa (sin fallar) si Hyprland es anterior a 0.55 o si Quickshell no está instalado. Antes de copiar nada se hace copia de seguridad de `~/.config` en `~/.local/share/plasmid/backups/` (desactivable con `--no-backup`).
 
 Ficheros de configuración de runtime: `~/.config/plasmid/config.env` (`POWER_SAVE`, `GPU_CLASS`, `REDUCE_MOTION`, `DRAGON`, `BIO_MODE`). Lo escribe el instalador y lo leen los scripts.

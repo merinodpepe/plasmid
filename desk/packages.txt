@@ -1,0 +1,14 @@
+# Backends de los paneles (solo repos oficiales de Ubuntu)
+network-manager
+bluez
+brightnessctl
+playerctl
+easyeffects?
+power-profiles-daemon?
+imagemagick
+fonts-jetbrains-mono
+fonts-noto-color-emoji
+curl
+jq
+socat
+lm-sensors?

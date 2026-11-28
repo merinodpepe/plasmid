@@ -43,7 +43,7 @@ BIN="$CARGO_DIR/debug/microtrackd"
 RT="$TMP/rt"; H_D="$TMP/home-demonio"
 mkdir -p "$RT" "$H_D"
 # env ejecuta el binario sin subshell: $! es el PID real del demonio
-env -i HOME="$H_D" XDG_RUNTIME_DIR="$RT" PATH=/usr/bin:/bin "$BIN" >"$TMP/demonio.log" 2>&1 &
+env -i HOME="$H_D" XDG_RUNTIME_DIR="$RT" XDG_DATA_HOME="$TMP/data" PATH=/usr/bin:/bin "$BIN" >"$TMP/demonio.log" 2>&1 &
 DEMONIO_PID=$!
 
 cat > "$TMP/cliente.py" <<'PY'
@@ -88,6 +88,10 @@ envia({"cmd": "no_existe"})
 err = json.loads(linea())
 marca("comando_desconocido", err.get("ev") == "error")
 
+envia({"cmd": "usage", "day": "2000-01-01"})
+uso = json.loads(linea())
+marca("usage", uso.get("ev") == "usage" and uso.get("total") == 0)
+
 s.close()
 sys.exit(1 if errores else 0)
 PY
@@ -97,8 +101,12 @@ check "línea JSON inicial al conectar (ev=state)" contiene "$SAL" "inicial=ok"
 check "{\"cmd\":\"ping\"} responde pong" contiene "$SAL" "ping=ok"
 check "{\"cmd\":\"get\"} devuelve el estado completo" contiene "$SAL" "get=ok"
 check "comando desconocido responde error" contiene "$SAL" "comando_desconocido=ok"
+check "usage 2000-01-01 responde ev=usage con total 0 (SQLite en XDG_DATA_HOME)" contiene "$SAL" "usage=ok"
 [ "$RC" -ne 0 ] && printf '%s\n' "$SAL" | sed 's/^/        /'
 check "el demonio sigue vivo tras las peticiones" kill -0 "$DEMONIO_PID"
+
+echo "== paquetes del núcleo"
+check "core/packages.txt pide nala (opcional: nala?)" grep -qx 'nala?' "$ROOT/core/packages.txt"
 
 echo "== Lua: sintaxis (luac5.4 -p)"
 N_LUA=$(find "$ROOT/core" "$ROOT/visual" -name '*.lua' | wc -l)

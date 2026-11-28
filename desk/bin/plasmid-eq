@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# plasmid-eq presets | get | set G1..G10 | preset NOMBRE | on|off
+# Ecualizador de 10 bandas (31 Hz..16 kHz, dB) sobre EasyEffects (backend PipeWire).
+# Genera el preset de salida "plasmid-eq" y lo carga con `easyeffects -l plasmid-eq`.
+set -euo pipefail
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/plasmid/eq"
+OUTDIR="${XDG_DATA_HOME:-$HOME/.local/share}/easyeffects/output"
+FREQS=(31 62 125 250 500 1000 2000 4000 8000 16000)
+preset_gains() {
+  case "$1" in
+    flat)    echo "0 0 0 0 0 0 0 0 0 0";;
+    pop)     echo "-1 1 3 4 2 0 -1 -1 1 2";;
+    rock)    echo "4 3 1 -1 -2 0 2 3 4 4";;
+    treble)  echo "0 0 0 0 0 1 3 4 5 6";;
+    vocal)   echo "-2 -2 -1 1 3 4 3 1 0 -1";;
+    bass)    echo "6 5 4 2 0 0 0 0 0 0";;
+    jazz)    echo "3 2 1 2 -1 -1 0 1 2 3";;
+    classic) echo "0 0 0 0 0 0 -2 -2 -2 -4";;
+    *) return 1;;
+  esac
+}
+write_preset() { # 10 ganancias
+  mkdir -p "$OUTDIR" "$(dirname "$STATE")"
+  printf '%s\n' "$@" > "$STATE"
+  local gs=("$@") bands="" i
+  for i in $(seq 0 9); do
+    bands+=$(printf '"band%d":{"frequency":%s.0,"gain":%s,"mode":"RLC (BT)","mute":false,"q":1.5,"slope":"x1","solo":false,"type":"Bell","width":4.0}' "$i" "${FREQS[$i]}" "${gs[$i]}")
+    [ "$i" -lt 9 ] && bands+=","
+  done
+  printf '{"output":{"blocklist":[],"equalizer#0":{"bypass":false,"input-gain":0.0,"output-gain":0.0,"mode":"IIR","num-bands":10,"split-channels":false,"left":{%s},"right":{%s}},"plugins_order":["equalizer#0"]}}\n' "$bands" "$bands" > "$OUTDIR/plasmid-eq.json"
+  easyeffects -l plasmid-eq >/dev/null 2>&1 || true
+}
+case "${1:-get}" in
+  presets) echo '["flat","pop","rock","treble","vocal","bass","jazz","classic"]';;
+  get) if [ -f "$STATE" ]; then jq -R -s -c 'split("\n")|map(select(length>0)|tonumber)' "$STATE"; else echo '[0,0,0,0,0,0,0,0,0,0]'; fi;;
+  set) shift; [ "$#" -eq 10 ] || { echo "faltan bandas (10)" >&2; exit 2; }; write_preset "$@";;
+  preset) g=$(preset_gains "${2:?nombre}") || { echo "preset desconocido" >&2; exit 2; }; read -ra a <<<"$g"; write_preset "${a[@]}";;
+  on) easyeffects -l plasmid-eq >/dev/null 2>&1;;
+  off) easyeffects -b 2 >/dev/null 2>&1 || true;;
+  *) echo "uso: $0 presets|get|set G1..G10|preset NOMBRE|on|off" >&2; exit 2;;
+esac

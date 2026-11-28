@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# plasmid-weather: JSON {temp,code,desc,hourly:[{h,t}]} desde Open-Meteo (sin clave).
+# Ubicación: WEATHER_LAT/WEATHER_LON en config.env o geolocalización por IP (ipapi.co). Caché 15 min.
+set -euo pipefail
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/plasmid/config.env"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/plasmid/weather.json"
+mkdir -p "$(dirname "$CACHE")"
+if [ -f "$CACHE" ] && [ -z "$(find "$CACHE" -mmin +15 2>/dev/null)" ]; then cat "$CACHE"; exit 0; fi
+getv() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -n1; }
+lat=$(getv WEATHER_LAT); lon=$(getv WEATHER_LON)
+if [ -z "$lat" ] || [ -z "$lon" ]; then
+  loc=$(curl -fsS --max-time 8 https://ipapi.co/json/ 2>/dev/null || echo '{}')
+  lat=$(jq -r '.latitude // empty' <<<"$loc"); lon=$(jq -r '.longitude // empty' <<<"$loc")
+fi
+[ -n "$lat" ] && [ -n "$lon" ] || { [ -f "$CACHE" ] && cat "$CACHE" && exit 0; echo '{"error":"sin ubicación"}'; exit 0; }
+raw=$(curl -fsS --max-time 10 "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code&hourly=temperature_2m&forecast_days=2&timezone=auto" 2>/dev/null) \
+  || { [ -f "$CACHE" ] && cat "$CACHE" && exit 0; echo '{"error":"sin red"}'; exit 0; }
+jq -c '. as $r | (now|strftime("%Y-%m-%dT%H:00")) as $n
+  | ($r.hourly.time | index($n) // 0) as $i
+  | {temp: $r.current.temperature_2m, code: $r.current.weather_code,
+     hourly: [range(0;24) | {h: (($r.hourly.time[$i+.] // "T00:00")|split("T")[1]|split(":")[0]|tonumber), t: $r.hourly.temperature_2m[$i+.]}]}' <<<"$raw" | tee "$CACHE"

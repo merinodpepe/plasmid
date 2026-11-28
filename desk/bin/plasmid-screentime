@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# plasmid-screentime day [YYYY-MM-DD] | range FROM TO | week: consulta a microtrackd (SQLite). Salida JSON.
+set -euo pipefail
+SOCK="${XDG_RUNTIME_DIR:-/tmp}/plasmid/microtrackd.sock"
+[ -S "$SOCK" ] || { echo '{"ev":"error","msg":"microtrackd no está en marcha"}'; exit 0; }
+q() { # sin respuesta válida (socket huérfano, socat falla) devuelve un error JSON y rc 0
+  local r err='{"ev":"error","msg":"microtrackd no responde"}'
+  r=$(printf '%s\n' "$1" | socat -t1 - "UNIX-CONNECT:$SOCK" 2>/dev/null | grep -m1 -E '"ev":"(usage|usage_range|error)"') || true
+  printf '%s\n' "${r:-$err}"
+}
+case "${1:-day}" in
+  day) q "$(jq -nc --arg d "${2:-$(date +%F)}" '{cmd:"usage",day:$d}')";;
+  range) q "$(jq -nc --arg f "${2:?desde}" --arg t "${3:?hasta}" '{cmd:"usage_range",from:$f,to:$t}')";;
+  week) q "$(jq -nc --arg f "$(date -d '27 days ago' +%F)" --arg t "$(date +%F)" '{cmd:"usage_range",from:$f,to:$t}')";;
+  *) echo "uso: $0 day [DIA]|range DESDE HASTA|week" >&2; exit 2;;
+esac

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# plasmid-lock: pantalla de bloqueo de Plasmid (desk); si no está instalada, la de Caelestia.
+if [ -d "$HOME/.config/quickshell/plasmid/desk" ] && plasmid-panel lock 2>/dev/null; then exit 0; fi
+exec qs -c caelestia ipc call lock lock

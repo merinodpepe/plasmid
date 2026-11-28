@@ -16,6 +16,7 @@ function M.d.move_to_workspace(n) return hl.dsp.window.move({ workspace = n }) e
 
 function M.bind(keys, action, opts) hl.bind(keys, action, opts) end
 function M.rule(spec) hl.window_rule(spec) end
+function M.layer_rule(spec) hl.layer_rule(spec) end
 
 -- Ejecuta una vez al arrancar Hyprland.
 local started = {}

@@ -1,0 +1,4 @@
+name = "desk"
+description = "Escritorio completo: barra de píldoras, panel central, tiempo de pantalla, red radial, ecualizador, reproductor expandido con letras, carrusel de fondos, pantalla de bloqueo, energía/pantalla, overview"
+requires = ["core"]
+default = true

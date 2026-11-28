@@ -1,8 +1,11 @@
 //! microtrackd: publica el estado del escritorio por socket Unix (JSON por líneas).
 //! Socket: $XDG_RUNTIME_DIR/plasmid/microtrackd.sock
 //! Cliente: recibe una línea `{"ev":"state",...}` al conectar y otra en cada cambio.
-//! Comandos aceptados (una línea JSON): {"cmd":"get"} | {"cmd":"ping"}
+//! Comandos aceptados (una línea JSON): {"cmd":"get"} | {"cmd":"ping"} |
+//!   {"cmd":"usage","day":"YYYY-MM-DD"} | {"cmd":"usage_range","from":"..","to":".."}
+//! Tiempo de pantalla: ~/.local/share/plasmid/usage.db (SQLite), 1 s de precisión, sin contar con reducir_idle (ver DECISIONS).
 mod state;
+mod usage;
 
 use state::*;
 use std::io::{BufRead, BufReader, Write};
@@ -15,12 +18,20 @@ use std::thread;
 use std::time::Duration;
 
 struct Shared {
+    usage: Option<usage::Usage>,
     state: State,
     clients: Vec<UnixStream>,
 }
 
 fn runtime_dir() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"))
+}
+
+fn data_dir() -> PathBuf {
+    let base = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join("plasmid")
 }
 
 fn config_env_path() -> PathBuf {
@@ -98,6 +109,17 @@ fn hypr_events(tx: Sender<()>) {
     }
 }
 
+fn today() -> String { chrono::Local::now().format("%Y-%m-%d").to_string() }
+
+fn usage_reply(shared: &Arc<Mutex<Shared>>, f: impl FnOnce(&mut usage::Usage) -> rusqlite::Result<serde_json::Value>) -> String {
+    let mut g = shared.lock().unwrap();
+    match g.usage.as_mut().map(f) {
+        Some(Ok(v)) => format!("{}\n", v),
+        Some(Err(e)) => format!("{{\"ev\":\"error\",\"msg\":\"{}\"}}\n", e.to_string().replace('"', "'")),
+        None => "{\"ev\":\"error\",\"msg\":\"sin base de datos\"}\n".to_string(),
+    }
+}
+
 fn client_thread(stream: UnixStream, shared: Arc<Mutex<Shared>>) {
     if let Ok(w) = stream.try_clone() {
         let mut w = w;
@@ -111,6 +133,15 @@ fn client_thread(stream: UnixStream, shared: Arc<Mutex<Shared>>) {
         let reply = match v["cmd"].as_str() {
             Some("get") => shared.lock().unwrap().state.to_line(),
             Some("ping") => "{\"ev\":\"pong\"}\n".to_string(),
+            Some("usage") => usage_reply(&shared, |u| {
+                let day = v["day"].as_str().map(String::from).unwrap_or_else(today);
+                u.day(&day)
+            }),
+            Some("usage_range") => usage_reply(&shared, |u| {
+                let to = v["to"].as_str().map(String::from).unwrap_or_else(today);
+                let from = v["from"].as_str().map(String::from).unwrap_or_else(|| to.clone());
+                u.range(&from, &to)
+            }),
             _ => "{\"ev\":\"error\",\"msg\":\"cmd desconocido\"}\n".to_string(),
         };
         if w.write_all(reply.as_bytes()).is_err() { return; }
@@ -129,7 +160,9 @@ fn main() {
     init.reduce_motion = parse_reduce_motion(&std::fs::read_to_string(config_env_path()).unwrap_or_default());
     refresh_hypr(&mut init);
     init.recompute();
-    let shared = Arc::new(Mutex::new(Shared { state: init, clients: Vec::new() }));
+    let shared = Arc::new(Mutex::new(Shared {
+        usage: usage::Usage::open(&data_dir().join("usage.db")).map_err(|e| eprintln!("usage.db: {e}")).ok(),
+        state: init, clients: Vec::new() }));
 
     let (tx, rx) = channel::<()>();
     let tx2 = tx.clone();
@@ -143,6 +176,26 @@ fn main() {
             let rm = parse_reduce_motion(&std::fs::read_to_string(config_env_path()).unwrap_or_default());
             update(&sh, |s| { s.battery = b; s.reduce_motion = rm; });
             thread::sleep(Duration::from_secs(10));
+        });
+    }
+    // Contador de tiempo de pantalla: 1 s por tick a la clase activa; vuelca a disco cada 30 s.
+    {
+        let sh = shared.clone();
+        thread::spawn(move || {
+            let mut n = 0u32;
+            loop {
+                thread::sleep(Duration::from_secs(1));
+                let now = chrono::Local::now();
+                let mut g = sh.lock().unwrap();
+                let class = g.state.class.clone();
+                let day = now.format("%Y-%m-%d").to_string();
+                let hour = chrono::Timelike::hour(&now) as u8;
+                if let Some(u) = g.usage.as_mut() {
+                    u.tick(&day, hour, &class, 1);
+                    n += 1;
+                    if n >= 30 { n = 0; let _ = u.flush(); }
+                }
+            }
         });
     }
     // Refresco de Hyprland con debounce de 60 ms.

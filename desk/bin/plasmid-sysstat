@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# plasmid-sysstat: JSON de una línea {cpu,ram,disk,temp} en % / °C. Muestrea CPU 0.5 s.
+set -euo pipefail
+read -r _ a b c d _ < /proc/stat; sleep 0.5; read -r _ a2 b2 c2 d2 _ < /proc/stat
+tot=$(( (a2+b2+c2+d2) - (a+b+c+d) )); idle=$(( d2 - d ))
+cpu=$(( tot > 0 ? 100 * (tot - idle) / tot : 0 ))
+ram=$(awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{printf "%d", (t>0?100*(t-a)/t:0)}' /proc/meminfo)
+disk=$(df --output=pcent / | tail -n1 | tr -dc 0-9)
+temp=0
+for z in /sys/class/thermal/thermal_zone*/temp; do [ -r "$z" ] && { temp=$(( $(cat "$z") / 1000 )); break; }; done
+printf '{"cpu":%d,"ram":%d,"disk":%d,"temp":%d}\n' "$cpu" "$ram" "${disk:-0}" "$temp"

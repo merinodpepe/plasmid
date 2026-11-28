@@ -6,7 +6,7 @@ api.bind(M .. " + Q", d.close())
 api.bind(M .. " + F", d.fullscreen())
 api.bind(M .. " + V", d.float())
 api.bind(M .. " + Space", d.exec("qs -c caelestia ipc call drawers toggle launcher"))
-api.bind(M .. " + L", d.exec("qs -c caelestia ipc call lock lock"))
+api.bind(M .. " + L", d.exec("plasmid-lock"))
 api.bind(M .. " + W", d.exec("plasmid-wallpaper next"))
 api.bind(M .. " + SHIFT + M", d.exec("plasmid-reduce-motion toggle"))
 for key, dir in pairs({ left = "l", right = "r", up = "u", down = "d" }) do

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# plasmid-cover-color IMAGEN|URL: color dominante aproximado (#rrggbb) reduciendo a 1x1 con ImageMagick.
+set -euo pipefail
+src=${1:?imagen}; src=${src#file://}
+if [[ $src == http* ]]; then tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT; curl -fsS --max-time 8 -o "$tmp" "$src"; src=$tmp; fi
+bin=magick; command -v magick >/dev/null || bin=convert
+"$bin" "$src" -resize 1x1\! -modulate 100,140 -format '#%[hex:u.p{0,0}]' info: 2>/dev/null | cut -c1-7 | tr 'A-F' 'a-f'
