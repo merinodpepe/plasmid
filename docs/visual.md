@@ -96,3 +96,6 @@ La vista previa de texto (`plasmid-dragon-preview`) dibuja `~` como espacio: en 
 ```bash
 ./tests/visual.test.sh   # glslang, PNG de la máscara, progmode, proj, term, dragon-preview, cava
 ```
+
+### Dragón reactivo
+`heat` tiñe el fuego (frío: amarillo pálido; caliente: rojo intenso), `load` intensifica la llama y `ram` acelera el latido del ojo. Solo en nivel Completo.

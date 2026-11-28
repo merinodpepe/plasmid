@@ -10,6 +10,7 @@
 - `iso/build.sh` (live-build): config generada y validada con --dry-run/--config-only; **ISO NO construida** (necesita root, ~15 GB y mirror 26.04; nombre de suite `resolute` sin verificar).
 - Pendiente a propósito: gazehandd (seguimiento de mirada/manos).
 
+- Probar: dragón rojo con CPU caliente (`stress-ng --cpu 0`) y ver cpu_temp en `echo "{\"cmd\":\"get\"}" | socat - UNIX:$XDG_RUNTIME_DIR/plasmid/microtrackd.sock`
 ## Probar en el portátil (nada visual se ha visto)
 1. `./install.sh hw` y `./install.sh install --profile completo --dry-run` y luego real.
 2. API Lua de Hyprland 0.55 (`TODO-verificar-API`; errores en `~/.local/state/plasmid/lua-errors.log`).

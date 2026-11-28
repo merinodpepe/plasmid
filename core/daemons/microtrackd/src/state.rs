@@ -22,6 +22,12 @@ pub struct State {
     pub covered: bool,
     pub battery: Battery,
     pub reduce_motion: bool,
+    /// Temperatura de CPU en °C (0 si no hay sensor), carga 0..1, RAM usada 0..1.
+    pub cpu_temp: f64,
+    pub cpu_load: f64,
+    pub ram: f64,
+    /// Calor 0..1 derivado de cpu_temp (45 °C = 0, 85 °C = 1): tiñe el fuego del dragón.
+    pub heat: f64,
     /// true => el fondo animado debe congelarse.
     pub freeze: bool,
 }
@@ -34,12 +40,49 @@ impl State {
         self.ev = "state".into();
         self.covered = self.fullscreen || self.coverage >= COVER_THRESHOLD;
         self.battery.low = self.battery.present && !self.battery.charging && self.battery.percent <= LOW_BATTERY;
+        self.heat = heat_from_temp(self.cpu_temp);
         self.freeze = self.covered || self.battery.low || self.reduce_motion;
     }
     pub fn to_line(&self) -> String {
         let mut s = serde_json::to_string(self).unwrap_or_else(|_| "{}".into());
         s.push('\n');
         s
+    }
+}
+
+/// Temperatura (°C) -> calor 0..1 (45 °C frío, 85 °C máximo), redondeado a 0.05 para no saturar de eventos.
+pub fn heat_from_temp(t: f64) -> f64 {
+    if t <= 0.0 { return 0.0; }
+    (((t - 45.0) / 40.0).clamp(0.0, 1.0) * 20.0).round() / 20.0
+}
+
+/// Mayor temperatura (m°C -> °C) de una lista de lecturas de sysfs.
+pub fn max_temp_milli(vals: &[&str]) -> f64 {
+    vals.iter().filter_map(|v| v.trim().parse::<f64>().ok()).filter(|v| *v > 0.0 && *v < 150_000.0)
+        .fold(0.0, f64::max) / 1000.0
+}
+
+/// Carga de CPU 0..1 entre dos lecturas de la línea `cpu ...` de /proc/stat.
+pub fn parse_cpu_times(line: &str) -> Option<(u64, u64)> {
+    let v: Vec<u64> = line.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect();
+    if v.len() < 5 { return None; }
+    let idle = v[3] + v[4];
+    Some((v.iter().sum(), idle))
+}
+pub fn cpu_load(prev: (u64, u64), cur: (u64, u64)) -> f64 {
+    let dt = cur.0.saturating_sub(prev.0) as f64;
+    if dt <= 0.0 { return 0.0; }
+    let di = cur.1.saturating_sub(prev.1) as f64;
+    (((1.0 - di / dt).clamp(0.0, 1.0)) * 20.0).round() / 20.0
+}
+
+/// RAM usada 0..1 a partir de /proc/meminfo.
+pub fn parse_ram(meminfo: &str) -> f64 {
+    let get = |k: &str| meminfo.lines().find(|l| l.starts_with(k))
+        .and_then(|l| l.split_whitespace().nth(1)).and_then(|x| x.parse::<f64>().ok());
+    match (get("MemTotal:"), get("MemAvailable:")) {
+        (Some(t), Some(a)) if t > 0.0 => (((1.0 - a / t).clamp(0.0, 1.0)) * 20.0).round() / 20.0,
+        _ => 0.0,
     }
 }
 
@@ -133,5 +176,29 @@ mod tests {
         let mut s = State::default(); s.recompute();
         let l = s.to_line();
         assert!(l.ends_with('\n') && l.contains("\"ev\":\"state\"") && l.contains("\"freeze\":false"));
+    }
+
+    #[test]
+    fn heat_mapping() {
+        assert_eq!(heat_from_temp(0.0), 0.0);
+        assert_eq!(heat_from_temp(40.0), 0.0);
+        assert_eq!(heat_from_temp(65.0), 0.5);
+        assert_eq!(heat_from_temp(95.0), 1.0);
+    }
+    #[test]
+    fn temps_load_ram() {
+        assert_eq!(max_temp_milli(&["45000\n", "62000", "x", "0"]), 62.0);
+        assert_eq!(max_temp_milli(&[]), 0.0);
+        let a = parse_cpu_times("cpu  100 0 100 700 100 0 0 0").unwrap();
+        let b = parse_cpu_times("cpu  200 0 200 800 100 0 0 0").unwrap();
+        assert_eq!(cpu_load(a, b), 0.65);
+        let m = "MemTotal: 1000 kB\nMemAvailable: 250 kB\n";
+        assert_eq!(parse_ram(m), 0.75);
+    }
+    #[test]
+    fn heat_in_state() {
+        let mut s = State { cpu_temp: 85.0, ..Default::default() };
+        s.recompute();
+        assert_eq!(s.heat, 1.0);
     }
 }

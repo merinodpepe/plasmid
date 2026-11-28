@@ -65,6 +65,33 @@ fn read_battery() -> Battery {
     Battery::default()
 }
 
+fn read_cpu_temp() -> f64 {
+    let mut vals: Vec<String> = Vec::new();
+    for dir in ["/sys/class/hwmon", "/sys/class/thermal"] {
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if dir.ends_with("thermal") {
+                    if let Ok(t) = std::fs::read_to_string(p.join("temp")) { vals.push(t); }
+                } else if let Ok(rd2) = std::fs::read_dir(&p) {
+                    for f in rd2.flatten() {
+                        let n = f.file_name().to_string_lossy().to_string();
+                        if n.starts_with("temp") && n.ends_with("_input") {
+                            if let Ok(t) = std::fs::read_to_string(f.path()) { vals.push(t); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let refs: Vec<&str> = vals.iter().map(|s| s.as_str()).collect();
+    max_temp_milli(&refs)
+}
+
+fn read_cpu_times() -> Option<(u64, u64)> {
+    std::fs::read_to_string("/proc/stat").ok()?.lines().next().and_then(parse_cpu_times)
+}
+
 /// Aplica `f` al estado y difunde si cambió (ignorando el campo de ruido ev).
 fn update(shared: &Arc<Mutex<Shared>>, f: impl FnOnce(&mut State)) {
     let mut g = shared.lock().unwrap();
@@ -138,11 +165,19 @@ fn main() {
     // Sondeo lento de batería y reducir movimiento.
     {
         let sh = shared.clone();
-        thread::spawn(move || loop {
+        thread::spawn(move || {
+            let mut prev = read_cpu_times().unwrap_or((0, 0));
+            loop {
             let b = read_battery();
             let rm = parse_reduce_motion(&std::fs::read_to_string(config_env_path()).unwrap_or_default());
-            update(&sh, |s| { s.battery = b; s.reduce_motion = rm; });
-            thread::sleep(Duration::from_secs(10));
+            let cur = read_cpu_times().unwrap_or(prev);
+            let load = cpu_load(prev, cur);
+            prev = cur;
+            let temp = read_cpu_temp();
+            let ram = parse_ram(&std::fs::read_to_string("/proc/meminfo").unwrap_or_default());
+            update(&sh, |s| { s.battery = b; s.reduce_motion = rm; s.cpu_temp = temp.round(); s.cpu_load = load; s.ram = ram; });
+            thread::sleep(Duration::from_secs(4));
+            }
         });
     }
     // Refresco de Hyprland con debounce de 60 ms.

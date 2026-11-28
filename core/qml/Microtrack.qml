@@ -11,6 +11,10 @@ Singleton {
     property bool batteryLow: false
     property bool reduceMotion: false
     property real coverage: 0
+    property real heat: 0       // 0..1 según temperatura de CPU
+    property real cpuTemp: 0
+    property real cpuLoad: 0
+    property real ram: 0
     property int workspace: 0
     property string windowClass: ""
     property bool connected: sock.connected
@@ -21,6 +25,7 @@ Singleton {
             if (s.ev !== "state") return
             freeze = s.freeze; covered = s.covered; coverage = s.coverage
             batteryLow = s.battery.low; reduceMotion = s.reduce_motion
+            heat = s.heat || 0; cpuTemp = s.cpu_temp || 0; cpuLoad = s.cpu_load || 0; ram = s.ram || 0
             workspace = s.workspace; windowClass = s["class"]
         } catch (e) { console.warn("microtrackd: línea inválida", line) }
     }

@@ -9,6 +9,9 @@ layout(std140, binding = 0) uniform buf {
     float qt_Opacity;
     float time;
     float level;       // 1 = Ahorro, 2 = Completo
+    float heat;        // 0..1 temperatura de CPU: el fuego vira a rojo
+    float load;        // 0..1 carga de CPU: llama más intensa
+    float ram;         // 0..1 RAM usada: el ojo late más rápido
     vec4 cPrimary;
     vec4 cSurface;
 };
@@ -40,6 +43,10 @@ bool inJet(vec2 p) {
 }
 vec3 fireColor(float f) {
     vec3 hot = vec3(1.0, 0.95, 0.65), mid = vec3(1.0, 0.45, 0.08), cool = vec3(0.55, 0.08, 0.03);
+    // CPU caliente: toda la paleta vira hacia rojo intenso (hot -> naranja-rojo, mid -> rojo, cool -> granate)
+    hot = mix(hot, vec3(1.0, 0.16, 0.06), heat);
+    mid = mix(mid, vec3(0.85, 0.05, 0.02), heat);
+    cool = mix(cool, vec3(0.40, 0.02, 0.02), heat);
     return f > 0.55 ? mix(mid, hot, (f - 0.55) / 0.45) : mix(cool, mid, f / 0.55);
 }
 float glyphAt(float idx, vec2 p) {
@@ -69,16 +76,16 @@ void main() {
 
     // Ojo
     vec2 e = (uvc - vec2(0.358, 0.324)) * vec2(1.78, 1.0);
-    float pulse = 0.5 + 0.5 * sin(time * 2.4);
+    float pulse = 0.5 + 0.5 * sin(time * (2.4 + 2.0 * ram));
     col += vec3(1.0, 0.55, 0.2) * smoothstep(0.06, 0.0, length(e)) * (0.35 + 0.65 * pulse) * (0.5 + cov);
 
     // Chorro de fuego (Completo): los caracteres cambian con el flujo y se colorean
     if (full && inJet(uvc)) {
         vec2 pn = vec2(uvc.x * 14.0 - time * 1.4, uvc.y * 9.0 - time * 0.25);
         float n = vnoise(pn) * 0.6 + vnoise(pn * 2.4 + 5.0) * 0.4;
-        float heat = clamp(1.0 - (uvc.x - 0.371) / 0.62, 0.0, 1.0);
+        float jh = clamp(1.0 - (uvc.x - 0.371) / 0.62, 0.0, 1.0);
         float dens = idx / (RAMPN - 1.0);
-        float f = clamp(dens * (0.55 + 1.2 * n) * (0.7 + 0.6 * heat) * 1.5, 0.0, 1.0);
+        float f = clamp(dens * (0.55 + 1.2 * n) * (0.7 + 0.6 * jh) * (1.5 + 0.5 * load), 0.0, 1.0);
         float fi = clamp(floor(f * (RAMPN - 1.0) * 0.9 + (hash21(cell + floor(time * 8.0)) - 0.5) * 6.0), 0.0, RAMPN - 1.0);
         float fc = glyphAt(fi, p);
         col = fireColor(f) * fc * (0.45 + 0.9 * f) * step(0.04, dens);

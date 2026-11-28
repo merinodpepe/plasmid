@@ -111,6 +111,9 @@ Scope {
                     property variant atlas: atlasImg
                     property real time: root.t
                     property real level: root.dragonLevel === "full" ? 2 : 1
+                    property real heat: Microtrack.heat
+                    property real load: Microtrack.cpuLoad
+                    property real ram: Microtrack.ram
                     property color cPrimary: root.cPrimary
                     property color cSurface: root.cSurface
                     fragmentShader: Qt.resolvedUrl("shaders/dragonascii.frag.qsb")

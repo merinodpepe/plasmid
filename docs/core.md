@@ -130,3 +130,6 @@ Un cliente debe tolerar líneas que no reconozca y reconectar si el socket se ci
 ```bash
 ./tests/core.test.sh   # cargo test, demonio y socket, luac, Lua con hl falso, reduce-motion, wallpaper
 ```
+
+### Métricas del sistema en microtrackd
+Campos extra del estado: `cpu_temp` (°C), `cpu_load`, `ram` (0..1), `heat` (0..1 derivado de la temperatura). `Microtrack.qml` los expone como `cpuTemp`, `cpuLoad`, `ram`, `heat`; el dragón los usa (ver docs/visual.md).
