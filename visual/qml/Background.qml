@@ -98,8 +98,9 @@ Scope {
                     property real level: root.dragonLevel === "full" ? 2 : 1
                     property vector2d grid: Qt.vector2d(maskImg.sourceSize.width, maskImg.sourceSize.height)
                     // Boca del dragón en dragon.txt (columna) y largo del chorro: ver visual/share/dragon.regions.json
-                    property real fireX: 146
-                    property real fireLen: 144
+                    property real fireX: 90
+                    property real fireLen: 150
+                    property real fireDir: 1
                     property color cPrimary: root.cPrimary
                     property color cSecondary: root.cSecondary
                     property color cTertiary: root.cTertiary

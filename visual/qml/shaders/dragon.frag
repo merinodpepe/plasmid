@@ -12,6 +12,7 @@ layout(std140, binding = 0) uniform buf {
     vec2 grid;       // columnas, filas de la máscara
     float fireX;     // columna de la boca (origen del fuego)
     float fireLen;   // longitud del chorro en columnas
+    float fireDir;   // +1 el chorro sale hacia la derecha, -1 hacia la izquierda
     vec4 cPrimary;
     vec4 cSecondary;
     vec4 cTertiary;
@@ -72,7 +73,7 @@ void main() {
     bool full = level > 1.5;
     // Respiración: escala suave alrededor del pecho (solo nivel completo).
     if (full) {
-        vec2 c = vec2(0.95, 0.7);
+        vec2 c = vec2(0.3, 0.6);
         float s = 1.0 + 0.006 * sin(time * 0.9);
         uv = (uv - c) / s + c;
     }
@@ -86,7 +87,7 @@ void main() {
     float d = m.r;
     // Ligero parpadeo de densidad para dar vida al cuerpo (solo completo).
     if (full) d = clamp(d + (hash21(cell + floor(time * 2.0)) - 0.5) * 0.12 * step(0.05, d), 0.0, 1.0);
-    int l = int(floor(d * 9.0 + 0.5));
+    int l = int(floor(pow(d, 0.75) * 9.0 + 0.5));
 
     vec3 col = vec3(0.0);
     float a = 0.0;
@@ -99,7 +100,7 @@ void main() {
     if (m.g > 0.5) {
         float pulse = 0.65 + 0.35 * sin(time * (full ? 3.0 : 2.0));
         float g = max(glyph(q, 8), 0.0);
-        col = mix(vec3(1.0, 0.45, 0.1), cTertiary.rgb, 0.25) * (1.0 + pulse);
+        col = mix(vec3(1.0, 0.5, 0.15), cTertiary.rgb, 0.5) * (1.0 + pulse);
         a = max(a, g * pulse);
     }
     // Halo del ojo
@@ -114,9 +115,9 @@ void main() {
     // Fuego: las celdas del canal B (región del chorro) se animan, fluyendo desde la boca hacia la izquierda.
     if (m.b > 0.5 && m.a > 0.5) {
         if (full) {
-            vec2 pn = vec2(cell.x * 0.16 + time * 5.0, cell.y * 0.35 - time * 0.9);
+            vec2 pn = vec2(cell.x * 0.16 - fireDir * time * 5.0, cell.y * 0.35 - time * 0.9);
             float n = vnoise(pn) * 0.65 + vnoise(pn * 2.3 + 7.0) * 0.35;
-            float heat = clamp(1.0 - (fireX - cell.x) / fireLen, 0.0, 1.0);
+            float heat = clamp(1.0 - (cell.x - fireX) * fireDir / fireLen, 0.0, 1.0);
             float fd = clamp(d * (0.45 + 1.25 * n) * (0.55 + 0.7 * heat), 0.0, 1.0);
             float fg = glyph(q, int(floor(fd * 7.0 + 0.5)));
             vec3 hot = vec3(1.0, 0.95, 0.6), mid = vec3(1.0, 0.45, 0.08), cool = vec3(0.6, 0.1, 0.03);

@@ -1,8 +1,8 @@
 {
-  "comentario": "Regiones del dragón en coordenadas del lienzo 232x103 (sin espejo). mirrored=true: dragon.txt está espejado.",
-  "grid": [232, 103],
-  "mirrored": true,
+  "comentario": "Regiones en celdas de dragon.txt (240x108, sin espejo): elipse del ojo y polígono del chorro de fuego/humo.",
+  "grid": [240, 108],
+  "mirrored": false,
   "ramp": " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#S%MW&8%B@$",
-  "eye": { "cx": 77.5, "cy": 30.8, "rx": 7.5, "ry": 4.2, "rot": -0.18 },
-  "fire": [[86,48],[130,49],[175,53],[226,54],[214,67],[230,74],[216,84],[228,97],[200,98],[165,92],[132,78],[86,61]]
+  "eye": { "cx": 86, "cy": 35, "rx": 6, "ry": 3.5, "rot": 0.1 },
+  "fire": [[89,58],[116,61],[141,61],[178,51],[237,41],[239,106],[178,102],[129,87],[111,75]]
 }
