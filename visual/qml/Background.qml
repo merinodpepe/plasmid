@@ -55,8 +55,8 @@ Scope {
         onTriggered: root.t += interval / 1000
     }
 
-    Image { id: maskImg; visible: false; smooth: false; cache: true
-        source: "file://" + root.home + "/.local/share/plasmid/visual/dragon-mask.png" }
+    Image { id: maskImg; visible: false; smooth: true; cache: true
+        source: "file://" + root.home + "/.local/share/plasmid/visual/dragon-ref.png" }
 
     Variants {
         model: Quickshell.screens
@@ -88,33 +88,25 @@ Scope {
             Item {
                 id: dragonBox
                 visible: root.mode === "prog"
-                anchors.fill: parent   // la rejilla de la máscara cubre toda la pantalla (16:9)
+                anchors.fill: parent
+                Rectangle { anchors.fill: parent; color: "black" }
 
+                // Apagado (o sin shaders): la imagen ASCII estática, tal cual.
+                Image {
+                    anchors.fill: parent
+                    visible: root.dragonLevel === "off"
+                    source: maskImg.source; fillMode: Image.Stretch; smooth: true
+                }
+                // Ahorro / Completo: la misma imagen como textura + animación encima.
                 ShaderEffect {
                     anchors.fill: parent
                     visible: root.dragonLevel !== "off" && maskImg.status === Image.Ready
                     property variant mask: maskImg
                     property real time: root.t
                     property real level: root.dragonLevel === "full" ? 2 : 1
-                    property vector2d grid: Qt.vector2d(maskImg.sourceSize.width, maskImg.sourceSize.height)
-                    // Boca del dragón en dragon.txt (columna) y largo del chorro: ver visual/share/dragon.regions.json
-                    property real fireX: 90
-                    property real fireLen: 150
-                    property real fireDir: 1
                     property color cPrimary: root.cPrimary
-                    property color cSecondary: root.cSecondary
-                    property color cTertiary: root.cTertiary
                     property color cSurface: root.cSurface
-                    fragmentShader: Qt.resolvedUrl("shaders/dragon.frag.qsb")
-                }
-                // Nivel Apagado (o sin shaders): dragón estático en texto.
-                Text {
-                    anchors.fill: parent
-                    visible: root.dragonLevel === "off"
-                    text: root.dragonText
-                    color: root.cPrimary; opacity: 0.55
-                    font.family: "monospace"; fontSizeMode: Text.Fit
-                    minimumPixelSize: 6; font.pixelSize: 24
+                    fragmentShader: Qt.resolvedUrl("shaders/dragonref.frag.qsb")
                 }
             }
         }

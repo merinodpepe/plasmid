@@ -13,7 +13,7 @@ else warn "sin python3: no se genera la máscara del dragón"; fi
 
 QSB=$(command -v qsb || ls /usr/lib/qt6/bin/qsb 2>/dev/null || true)
 if [ -n "$QSB" ]; then
-  for f in dragon helix; do
+  for f in dragonref helix; do
     run "$QSB" --qt6 -o "$SH/$f.frag.qsb" "$SH/$f.frag"
   done
 else warn "qsb no encontrado (paquete qt6-shadertools-dev): sin shaders compilados, se usará el dragón de texto y fondo plano"; fi
