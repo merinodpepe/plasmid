@@ -12,29 +12,18 @@ def load():
             return open(c, encoding="utf-8").read().rstrip("\n").split("\n")
     sys.exit("dragon.txt no encontrado")
 
-def regions():
-    for c in CANDIDATES:
-        r = os.path.join(os.path.dirname(c), "dragon.regions.json")
-        if os.path.isfile(r):
-            return json.load(open(r, encoding="utf-8"))
-    return None
+# Regiones en coordenadas normalizadas (0..1) de la imagen: elipse del ojo y polígono del chorro.
+EYE = (0.358, 0.324, 0.028, 0.05)
+JET = [(0.371, 0.537), (0.483, 0.565), (0.5875, 0.565), (0.742, 0.472), (0.9875, 0.380),
+       (0.996, 0.981), (0.742, 0.944), (0.5375, 0.806), (0.4625, 0.694)]
 
-REG = regions()
-
-def flags(c, r, w):
-    """(ojo, fuego) de la celda según dragon.regions.json."""
-    if not REG:
-        return False, False
-    x = (w - 1 - c if REG.get("mirrored") else c) + 0.5
-    y = r + 0.5
-    e = REG["eye"]
-    dx, dy = x - e["cx"], y - e["cy"]
-    cs, sn = math.cos(-e["rot"]), math.sin(-e["rot"])
-    u, v = dx * cs - dy * sn, dx * sn + dy * cs
-    eye = (u / e["rx"]) ** 2 + (v / e["ry"]) ** 2 <= 1
-    poly, inside, j = REG["fire"], False, len(REG["fire"]) - 1
-    for i in range(len(poly)):
-        xi, yi = poly[i]; xj, yj = poly[j]
+def flags(c, r, w, h):
+    """(ojo, fuego) de la celda (c, r) en una rejilla w x h."""
+    x, y = (c + 0.5) / w, (r + 0.5) / h
+    eye = ((x - EYE[0]) / EYE[2]) ** 2 + ((y - EYE[1]) / EYE[3]) ** 2 <= 1
+    inside, j = False, len(JET) - 1
+    for i in range(len(JET)):
+        xi, yi = JET[i]; xj, yj = JET[j]
         if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
             inside = not inside
         j = i
@@ -43,10 +32,11 @@ def flags(c, r, w):
 def paint(lines, eye_on=True, smoke=None, color=True):
     out = []
     w = max(len(l) for l in lines)
+    h = len(lines)
     for r, l in enumerate(lines):
         row = ""
         for c, ch in enumerate(l):
-            eye, fire = flags(c, r, w)
+            eye, fire = flags(c, r, w, h)
             if ch == " ":
                 row += ch
             elif eye and color:
@@ -92,6 +82,9 @@ def level_full(lines, secs=3.0):
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else "all"
     lines = load()
+    import shutil
+    k = max(1, math.ceil(max(len(l) for l in lines) / max(40, shutil.get_terminal_size((110, 40)).columns - 2)))
+    lines = [l[::k] for l in lines[::k]]   # reduce para que quepa en el terminal
     if which in ("off", "all"): level_off(lines)
     if which in ("save", "all"): level_save(lines)
     if which in ("full", "all"): level_full(lines)

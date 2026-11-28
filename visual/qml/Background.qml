@@ -55,8 +55,10 @@ Scope {
         onTriggered: root.t += interval / 1000
     }
 
-    Image { id: maskImg; visible: false; smooth: true; cache: true
-        source: "file://" + root.home + "/.local/share/plasmid/visual/dragon-ref.png" }
+    Image { id: charmapImg; visible: false; smooth: false; cache: true
+        source: "file://" + root.home + "/.local/share/plasmid/visual/dragon-charmap.png" }
+    Image { id: atlasImg; visible: false; smooth: true; cache: true
+        source: "file://" + root.home + "/.local/share/plasmid/visual/dragon-atlas.png" }
 
     Variants {
         model: Quickshell.screens
@@ -91,22 +93,27 @@ Scope {
                 anchors.fill: parent
                 Rectangle { anchors.fill: parent; color: "black" }
 
-                // Apagado (o sin shaders): la imagen ASCII estática, tal cual.
-                Image {
+                // Apagado (o sin shaders): el ASCII real como texto estático.
+                Text {
                     anchors.fill: parent
                     visible: root.dragonLevel === "off"
-                    source: maskImg.source; fillMode: Image.Stretch; smooth: true
+                    text: root.dragonText
+                    color: "#eef2ff"
+                    font.family: "monospace"; font.bold: true
+                    font.pixelSize: Math.max(6, parent.height / 94 * 0.95)
+                    lineHeightMode: Text.FixedHeight; lineHeight: parent.height / 94
                 }
-                // Ahorro / Completo: la misma imagen como textura + animación encima.
+                // Ahorro / Completo: el mismo ASCII dibujado por el shader (glifos del atlas) + animación.
                 ShaderEffect {
                     anchors.fill: parent
-                    visible: root.dragonLevel !== "off" && maskImg.status === Image.Ready
-                    property variant mask: maskImg
+                    visible: root.dragonLevel !== "off" && charmapImg.status === Image.Ready && atlasImg.status === Image.Ready
+                    property variant charmap: charmapImg
+                    property variant atlas: atlasImg
                     property real time: root.t
                     property real level: root.dragonLevel === "full" ? 2 : 1
                     property color cPrimary: root.cPrimary
                     property color cSurface: root.cSurface
-                    fragmentShader: Qt.resolvedUrl("shaders/dragonref.frag.qsb")
+                    fragmentShader: Qt.resolvedUrl("shaders/dragonascii.frag.qsb")
                 }
             }
         }
