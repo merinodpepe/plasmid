@@ -1,109 +1,120 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# plasmid-bio: CLI del módulo bio (entornos pixi, bases BLAST locales, estado).
-#   plasmid-bio env <nombre>          abre una shell pixi en ese entorno
-#   plasmid-bio active                muestra el entorno activo
-#   plasmid-bio envs                  lista los entornos instalados
-#   plasmid-bio blastdb <nombre> [-y] descarga una base BLAST local
-#   plasmid-bio status                resumen (funciona aunque no haya pixi)
+# plasmid-bio: CLI del entorno bioinformático (gestor: pixi | micromamba | conda, elegido al instalar).
+#   plasmid-bio env [nombre]        shell con el entorno activo (por defecto bio)
+#   plasmid-bio run [-e ENV] CMD..  ejecuta CMD dentro del entorno
+#   plasmid-bio hook [ENV] [shell]  código para `eval` (lo usan bioon y los lanzadores)
+#   plasmid-bio update [ENV]        aplica cambios (bio.yml + tu extra.yml)
+#   plasmid-bio import FICHERO.yml  añade tu environment (se guarda como extra.yml) y actualiza
+#   plasmid-bio rebuild [ENV]       recrea el entorno desde cero
+#   plasmid-bio kernels             registra kernels Jupyter (Python y R) del entorno bio
+#   plasmid-bio manager             gestor en uso;  active | envs | blastdb | status
 set -euo pipefail
 
 STATE="${PLASMID_STATE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/plasmid}"
-PIXI_DIR="$STATE/pixi"
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+MGR=""
+for c in "$STATE/bio/mgr.sh" "$HERE/../share/mgr.sh"; do [ -f "$c" ] && { MGR=$c; break; }; done
+[ -n "$MGR" ] || { echo "plasmid-bio: falta mgr.sh (¿módulo bio instalado?)" >&2; exit 1; }
+# shellcheck source=bio/share/mgr.sh
+source "$MGR"
+
 RUN_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/plasmid"
 ACTIVE_FILE="$RUN_DIR/bio-env"
-CONF="${PLASMID_RUNTIME_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/plasmid/config.env}"
+BLASTDB_DIR=$(mg_conf BIO_BLASTDB); : "${BLASTDB_DIR:=$STATE/blastdb}"
+declare -A BLAST_GB=([swissprot]=1 [pdbaa]=1 [nt]=120 [nr]=300)  # TODO-verificar con update_blastdb.pl --showall
 
-# Tamaños orientativos en GB para comprobar espacio. TODO-verificar con update_blastdb.pl --showall.
-declare -A BLAST_GB=([swissprot]=1 [pdbaa]=1 [nt]=120 [nr]=300)
+pdie() { printf 'plasmid-bio: %s\n' "$*" >&2; exit 1; }
+need_env() { mg_valid_env "$1" || pdie "entorno desconocido: $1 (bio, estructuras, gpu)"; mg_env_exists "$1" || pdie "entorno '$1' no instalado (plasmid-bio update $1)"; }
+need_mgr() { [ -n "$(mg_exe)" ] || pdie "$(mg_name) no está instalado"; }
 
-have() { command -v "$1" >/dev/null 2>&1; }
-die() { printf 'plasmid-bio: %s\n' "$*" >&2; exit 1; }
-conf_get() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -n1 || true; }
-manifest_of() { printf '%s/%s/pixi.toml' "$PIXI_DIR" "$1"; }
-entornos() {
-  local d
-  for d in "$PIXI_DIR"/*/; do [ -f "$d/pixi.toml" ] && basename "$d"; done 2>/dev/null || true
-}
-
-BLASTDB_DIR=$(conf_get BIO_BLASTDB)
-: "${BLASTDB_DIR:=$STATE/blastdb}"
-
-usage() {
-  cat <<'U'
-Uso: plasmid-bio <orden>
-  env <nombre>            shell pixi del entorno (genomica, transcriptomica, estructuras, gpu)
-  active                  entorno activo
-  envs                    entornos instalados
-  blastdb <nombre> [-y]   descarga base BLAST (swissprot, pdbaa, nt, nr)
-  status                  estado general
-U
-}
+usage() { sed -n '3,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 cmd_env() {
-  [ $# -eq 1 ] || die "uso: plasmid-bio env <nombre>"
-  [[ $1 =~ ^[a-zA-Z]+$ ]] || die "nombre de entorno no válido: $1"
-  local m; m=$(manifest_of "$1")
-  [ -f "$m" ] || die "entorno '$1' no instalado (ver: plasmid-bio envs)"
-  have pixi || die "pixi no está instalado"
-  mkdir -p "$RUN_DIR"
-  printf '%s\n' "$1" > "$ACTIVE_FILE"
-  echo "Entorno $1 activo. Sal con 'exit'."
-  pixi shell --manifest-path "$m" || true
+  local e=${1:-bio}; need_mgr; need_env "$e"
+  mkdir -p "$RUN_DIR"; printf '%s\n' "$e" > "$ACTIVE_FILE"
+  echo "Entorno $e ($(mg_name)) activo. Sal con 'exit'."
+  # shell interactiva con el entorno ya activado
+  bash --rcfile <(printf '[ -f ~/.bashrc ] && . ~/.bashrc\n%s\n' "$(mg_hook "$e" bash)") -i || true
   rm -f "$ACTIVE_FILE"
 }
 
-cmd_active() {
-  if [ -f "$ACTIVE_FILE" ]; then cat "$ACTIVE_FILE"; else echo ninguno; fi
+cmd_run() {
+  local e=bio
+  if [ "${1:-}" = -e ]; then e=${2:?falta ENV}; shift 2; fi
+  [ $# -gt 0 ] || pdie "uso: plasmid-bio run [-e ENV] CMD..."
+  need_mgr; need_env "$e"
+  bash -c 'eval "$1"; shift; exec "$@"' _ "$(mg_hook "$e" bash)" "$@"
 }
 
+cmd_hook() { local e=${1:-bio}; need_mgr; mg_hook "$e" "${2:-bash}"; }
+
+cmd_update() { local e=${1:-bio}; need_mgr; mg_env_update "$e"; [ "$e" = bio ] && cmd_kernels || true; }
+cmd_rebuild() { local e=${1:-bio}; need_mgr; mg_env_exists "$e" && mg_env_remove "$e"; mg_env_create "$e" 1; [ "$e" = bio ] && cmd_kernels || true; }
+
+cmd_import() {
+  [ $# -eq 1 ] && [ -f "$1" ] || pdie "uso: plasmid-bio import FICHERO.yml (environment de conda)"
+  mg_yml_parse "$1" | grep -q . || pdie "no se reconoció ningún paquete en $1 (solo formato environment.yml de conda)"
+  mkdir -p "$(dirname "$MG_EXTRA")"
+  if [ -f "$MG_EXTRA" ] && [ ! "$1" -ef "$MG_EXTRA" ]; then cp -p "$MG_EXTRA" "$MG_EXTRA.bak"; echo "copia previa: $MG_EXTRA.bak"; fi
+  [ "$1" -ef "$MG_EXTRA" ] || cp "$1" "$MG_EXTRA"; echo "guardado: $MG_EXTRA (gana sobre bio.yml en paquetes repetidos)"
+  cmd_update bio
+}
+
+# Kernels Jupyter propios (el kernel apunta al Python/R del entorno, no al del sistema).
+cmd_kernels() {
+  need_mgr; need_env bio
+  cmd_run -e bio python -m ipykernel install --user --name plasmid-bio --display-name "Plasmid bio (Python)" >/dev/null || echo "kernel Python no registrado" >&2
+  cmd_run -e bio R --quiet -e 'IRkernel::installspec(name="plasmid-bio-r", displayname="Plasmid bio (R)")' >/dev/null 2>&1 || echo "kernel R no registrado" >&2
+}
+
+cmd_active() { if [ -f "$ACTIVE_FILE" ]; then cat "$ACTIVE_FILE"; else echo ninguno; fi; }
+
 cmd_envs() {
-  local e act="" lista
-  [ -f "$ACTIVE_FILE" ] && act=$(cat "$ACTIVE_FILE")
-  lista=$(entornos)
-  if [ -z "$lista" ]; then echo "(ninguno instalado)"; return 0; fi
-  while IFS= read -r e; do
-    if [ "$e" = "$act" ]; then echo "* $e (activo)"; else echo "  $e"; fi
-  done <<< "$lista"
+  local e act="" l; [ -f "$ACTIVE_FILE" ] && act=$(cat "$ACTIVE_FILE")
+  l=$(mg_envs || true); [ -n "$l" ] || { echo "(ninguno instalado)"; return 0; }
+  while IFS= read -r e; do if [ "$e" = "$act" ]; then echo "* $e (activo)"; else echo "  $e"; fi; done <<< "$l"
 }
 
 cmd_blastdb() {
-  local nombre="" si=0 r libre need m
-  while [ $# -gt 0 ]; do
-    case $1 in -y|--yes) si=1;; *) nombre=$1;; esac
-    shift
-  done
-  [ -n "$nombre" ] || die "uso: plasmid-bio blastdb <swissprot|pdbaa|nt|nr> [-y]"
-  [ -n "${BLAST_GB[$nombre]+x}" ] || die "base desconocida: $nombre"
-  m=$(manifest_of genomica)
-  [ -f "$m" ] || die "falta el entorno genomica (ver: plasmid-bio envs)"
-  have pixi || die "pixi no está instalado"
-  need=${BLAST_GB[$nombre]}
-  mkdir -p "$BLASTDB_DIR"
+  local nombre="" si=0 r libre need
+  while [ $# -gt 0 ]; do case $1 in -y|--yes) si=1;; *) nombre=$1;; esac; shift; done
+  [ -n "$nombre" ] || pdie "uso: plasmid-bio blastdb <swissprot|pdbaa|nt|nr> [-y]"
+  [ -n "${BLAST_GB[$nombre]+x}" ] || pdie "base desconocida: $nombre"
+  need_mgr; need_env bio
+  need=${BLAST_GB[$nombre]}; mkdir -p "$BLASTDB_DIR"
   libre=$(df -BG --output=avail "$BLASTDB_DIR" | tail -n1 | tr -dc '0-9')
   echo "Base $nombre: ~${need} GB necesarios, ${libre} GB libres en $BLASTDB_DIR"
-  [ "$libre" -gt $((need * 12 / 10)) ] || die "espacio insuficiente (se exige un margen del 20%)"
+  [ "$libre" -gt $((need * 12 / 10)) ] || pdie "espacio insuficiente (se exige un margen del 20%)"
   if [ "$si" -ne 1 ]; then
-    [ -t 0 ] || die "se necesita confirmación: añade -y para ejecutar sin preguntar"
+    [ -t 0 ] || pdie "se necesita confirmación: añade -y para ejecutar sin preguntar"
     read -r -p "¿Descargar $nombre en $BLASTDB_DIR? [s/N] " r
-    [[ $r =~ ^[sSyY]$ ]] || die "cancelado"
+    [[ $r =~ ^[sSyY]$ ]] || pdie "cancelado"
   fi
-  (cd "$BLASTDB_DIR" && pixi run --manifest-path "$m" update_blastdb.pl --decompress "$nombre")
+  (cd "$BLASTDB_DIR" && cmd_run -e bio update_blastdb.pl --decompress "$nombre")
 }
 
 cmd_status() {
-  local l
+  local l m; m=$(mg_name)
   echo "plasmid-bio status"
-  if have pixi; then echo "  pixi:      $(pixi --version 2>/dev/null || echo instalado)"; else echo "  pixi:      no instalado"; fi
-  l=$(entornos | tr '\n' ' ')
+  echo "  gestor:    $m ($(mg_exe "$m" || true))"
+  l=$(mg_envs 2>/dev/null | tr '\n' ' ' || true)
   echo "  entornos:  ${l:-ninguno}"
   echo "  activo:    $(cmd_active)"
+  echo "  extra.yml: $([ -f "$MG_EXTRA" ] && echo "$MG_EXTRA" || echo "no ($MG_EXTRA)")"
   echo "  blastdb:   $BLASTDB_DIR"
   echo "  slurm:     $(systemctl --user is-active plasmid-slurm-watch.service 2>/dev/null || true)"
 }
 
 case ${1:-status} in
-  env) shift; cmd_env "$@";;
+  env|shell) shift; cmd_env "$@";;
+  run) shift; cmd_run "$@";;
+  hook) shift; cmd_hook "$@";;
+  update) shift; cmd_update "$@";;
+  rebuild) shift; cmd_rebuild "$@";;
+  import) shift; cmd_import "$@";;
+  kernels) cmd_kernels;;
+  manager) printf "%s\n" "$(mg_name)";;
   active) cmd_active;;
   envs) cmd_envs;;
   blastdb) shift; cmd_blastdb "$@";;

@@ -141,6 +141,86 @@ check "docker.lua: SUPER + SHIFT + D abre plasmid-docker ui" grep -qF 'api.bind(
 check "Module.qml registra Docker {}" grep -q 'Docker {}' "$ROOT/bio/qml/Module.qml"
 check "Docker.qml llama a plasmid-docker ui al hacer clic" grep -qF '"plasmid-docker", "ui"' "$ROOT/bio/qml/Docker.qml"
 
+
+echo "== entorno bio aislado: contenido del yml"
+BY="$ROOT/bio/share/envs/bio.yml"
+for t in fastp cutadapt bwa-mem2 minimap2 bowtie2 htslib picard gatk4 vcftools sra-tools ncbi-datasets-cli mafft iqtree diamond kraken2 seqkit samtools bcftools bedtools fastqc multiqc nextflow snakemake ipykernel r-irkernel openjdk=17 r-base=4.4 python=3.12; do
+  check "bio.yml incluye $t" grep -qE -- "^  - $t( |$|=)" "$BY"
+done
+check "bio.yml: canales conda-forge y bioconda, sin defaults" bash -c "grep -q '^  - conda-forge' '$BY' && grep -q '^  - bioconda' '$BY' && ! grep -qE '^  - defaults' '$BY'"
+check "bio.yml: un solo openjdk y un solo r-base" bash -c "[ \$(grep -c '^  - openjdk' '$BY') = 1 ] && [ \$(grep -c '^  - r-base' '$BY') = 1 ]"
+check "bio.yml: PYTHONNOUSERSITE=1" grep -q 'PYTHONNOUSERSITE: "1"' "$BY"
+
+echo "== mgr.sh: fusión con tu extra.yml y conversión a pixi"
+printf '%s\n' 'name: pepe' 'channels:' '  - conda-forge' '  - mi-canal' 'dependencies:' '  - samtools=1.20' '  - mi-tool>=2,<3' '  - pip:' '    - foo==1.0' 'variables:' '  FOO: "bar"' > "$TMP/extra.yml"
+CY="$TMP/compilado.yml"
+mgr() { env -i HOME="$TMP" PATH=/usr/bin:/bin PLASMID_STATE_DIR="$TMP/st" PLASMID_RUNTIME_CONF="$TMP/config.env" \
+        PLASMID_BIO_EXTRA="$TMP/extra.yml" PLASMID_BIO_SHARE="$ROOT/bio/share" "$@"; }
+mgr bash -c "source '$ROOT/bio/share/mgr.sh'; mg_compile bio '$CY'"
+check "extra: paquete nuevo añadido" grep -q '^  - mi-tool>=2,<3' "$CY"
+check "extra: gana tu versión (samtools=1.20) y no se duplica" bash -c "[ \$(grep -c '^  - samtools' '$CY') = 1 ] && grep -q '^  - samtools=1.20' '$CY'"
+check "extra: canal nuevo después de bioconda" bash -c "sed -n '/^channels:/,/^dependencies:/p' '$CY' | tr -d '\n ' | grep -q 'conda-forge-bioconda-mi-canal'"
+check "extra: sección pip y variables" bash -c "grep -q '    - foo==1.0' '$CY' && grep -q 'FOO: \"bar\"' '$CY' && grep -q 'LC_ALL' '$CY'"
+PT=$(mgr bash -c "source '$ROOT/bio/share/mgr.sh'; mg_to_pixi '$CY'")
+check "pixi: =1.20 -> \"1.20.*\"" contiene_txt "$PT" 'samtools = "1.20.*"'
+check "pixi: libblas con build openblas" contiene_txt "$PT" 'libblas = { version = "*", build = "*openblas" }'
+check "pixi: rango se conserva" contiene_txt "$PT" 'mi-tool = ">=2,<3"'
+check "pixi: tabla pypi" contiene_txt "$PT" '[pypi-dependencies]'
+check "pixi: tabla activation.env" contiene_txt "$PT" '[activation.env]'
+check "pixi: canales en orden" contiene_txt "$PT" 'channels = ["conda-forge", "bioconda", "mi-canal"]'
+
+echo "== selector de gestor + idempotencia (gestores falsos)"
+for M in pixi micromamba conda; do
+  O=$("$ROOT/install.sh" install bio --dry-run --yes --bio-manager "$M" 2>&1)
+  check "dry-run con --bio-manager $M" contiene_txt "$O" "gestor de entornos: $M"
+  check "$M: config BIO_MANAGER=$M" contiene_txt "$O" "config BIO_MANAGER=$M"
+done
+check "gestor inválido falla" bash -c "! '$ROOT/install.sh' install bio --dry-run --yes --bio-manager mamba2 >/dev/null 2>&1"
+O=$("$ROOT/install.sh" install bio --dry-run --yes 2>&1)
+check "gestor por defecto: pixi" contiene_txt "$O" "gestor de entornos: pixi"
+
+FB="$TMP/fb"; mkdir -p "$FB" "$TMP/st/pixi/bio/.pixi/envs/default/conda-meta"
+for x in pixi micromamba conda; do
+  printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG_MGR"\nif [ "$1" = shell-hook ]; then echo "export FAKE_ACTIVO=1"; fi\n' "$x" > "$FB/$x"; chmod +x "$FB/$x"
+done
+LM="$TMP/mgr.log"; : > "$LM"
+mgrf() { env -i HOME="$TMP" PATH="$FB:/usr/bin:/bin" LOG_MGR="$LM" PLASMID_STATE_DIR="$TMP/st" PLASMID_RUNTIME_CONF="$TMP/config.env" \
+         PLASMID_BIO_EXTRA="$TMP/extra.yml" PLASMID_BIO_SHARE="$ROOT/bio/share" "$@"; }
+mgrf PLASMID_BIO_MANAGER=pixi bash -c "source '$ROOT/bio/share/mgr.sh'; mg_env_create bio" >/dev/null 2>&1
+check "pixi: entorno existente -> no se invoca el gestor (idempotente)" bash -c "! grep -q install '$LM'"
+mgrf PLASMID_BIO_MANAGER=pixi bash -c "source '$ROOT/bio/share/mgr.sh'; mg_env_create estructuras" >/dev/null 2>&1
+check "pixi: entorno inexistente -> pixi install" grep -q 'pixi install --manifest-path' "$LM"
+check "pixi: pixi.toml generado" [ -s "$TMP/st/pixi/estructuras/pixi.toml" ]
+: > "$LM"
+mgrf PLASMID_BIO_MANAGER=micromamba bash -c "source '$ROOT/bio/share/mgr.sh'; mg_env_create bio" >/dev/null 2>&1
+check "micromamba: create estricto (--override-channels)" grep -q 'micromamba create -y -n plasmid-bio -f .* --override-channels' "$LM"
+mkdir -p "$TMP/st/mamba/envs/plasmid-bio/conda-meta"; : > "$LM"
+mgrf PLASMID_BIO_MANAGER=micromamba bash -c "source '$ROOT/bio/share/mgr.sh'; mg_env_create bio" >/dev/null 2>&1
+check "micromamba: entorno existente -> no se recrea" bash -c "! grep -q create '$LM'"
+: > "$LM"
+mgrf PLASMID_BIO_MANAGER=conda bash -c "source '$ROOT/bio/share/mgr.sh'; mg_env_create bio" >/dev/null 2>&1
+check "conda: env create desde yml" grep -q 'conda env create -y -n plasmid-bio -f' "$LM"
+mgrf bash -c "source '$ROOT/bio/share/mgr.sh'; mg_write_rc"
+check "condarc: prioridad estricta" grep -q 'channel_priority: strict' "$TMP/st/bio/condarc"
+check "condarc: sin auto-activar base" grep -q 'auto_activate_base: false' "$TMP/st/bio/condarc"
+
+echo "== plasmid-bio: hook, run, import y shell"
+HK=$(mgrf PLASMID_BIO_MANAGER=pixi bash "$ROOT/bio/bin/plasmid-bio" hook bio bash 2>&1)
+check "hook pixi: shell-hook del manifiesto de bio" contiene_txt "$HK" "shell-hook --shell bash --manifest-path"
+check "hook: RSTUDIO_WHICH_R apunta al R del entorno" contiene_txt "$HK" 'RSTUDIO_WHICH_R="${CONDA_PREFIX:-}/bin/R"'
+check "hook: hilos OpenMP/BLAS siguen a SLURM" contiene_txt "$HK" 'SLURM_CPUS_PER_TASK'
+RO=$(mgrf PLASMID_BIO_MANAGER=pixi bash "$ROOT/bio/bin/plasmid-bio" run -e bio bash -c 'echo ${FAKE_ACTIVO:-no}' 2>&1)
+check "run ejecuta dentro del entorno activado" [ "$RO" = 1 ]
+: > "$LM"
+mgrf PLASMID_BIO_MANAGER=pixi bash "$ROOT/bio/bin/plasmid-bio" import "$TMP/extra.yml" >/dev/null 2>&1
+check "import: lanza la actualización" grep -q 'pixi install' "$LM"
+echo x > "$TMP/malo.yml"
+mgrf PLASMID_BIO_MANAGER=pixi bash "$ROOT/bio/bin/plasmid-bio" import "$TMP/malo.yml" >/dev/null 2>&1; RC=$?
+check "import rechaza ficheros sin paquetes" [ "$RC" -ne 0 ]
+SH=$(env -i HOME="$TMP" PATH="/usr/bin:/bin" bash -c ". '$ROOT/bio/share/bio.sh'; echo \"[\${PLASMID_BIO_ENV:-}] \$PATH\"; type -t bioon; type -t bioff")
+check "bio.sh solo define funciones: no activa nada" contiene_txt "$SH" "[] /usr/bin:/bin"
+check "bio.sh define bioon y bioff" contiene_txt "$SH" "function"
+
 echo
 if [ "$FALLOS" -eq 0 ]; then echo "OK: todas las pruebas pasan"; else echo "FALLOS: $FALLOS"; fi
 [ "$FALLOS" -eq 0 ]

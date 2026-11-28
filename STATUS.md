@@ -3,7 +3,7 @@
 ## Hecho (validado estáticamente; `bash tests/run-all.sh` → 7/7 PASS)
 - `install.sh` (install/add/remove/list/hw, --dry-run, backup, perfiles, detector RAM/GPU/disco/batería, modo ahorro).
 - `core`: dotfiles Hyprland en Lua (con capa `api.lua`), kitty, tmux, matugen, greetd, awww, microtrackd (Rust, cargo test 5/5 + prueba de socket).
-- `bio`: 4 modos, 3 entornos pixi por tema (+gpu), CLI `plasmid-bio`, SLURM watcher, widgets QML.
+- `bio`: 4 modos, entorno `plasmid-bio` único y aislado (+estructuras, gpu) con gestor pixi/micromamba/conda, CLI `plasmid-bio`, SLURM watcher, widgets QML.
 - `visual`: Spotify (MPRIS+cava), `plasmid-term`, `plasmid-proj`, Modo Programación (Super+P), dragón (3 niveles + preview en terminal), hélice de ADN (shaders validados con glslangValidator).
 - `sec`: consentimiento (yad/zenity/gum), Kali en Distrobox, desactivado por defecto.
 - Fase 2 estática: `layout` (editor de layout) y `graph` (grafo de conectividad).
@@ -37,3 +37,9 @@
 ## Publicar el repo
 Repo git local en `plasmid/` (rama main). Crear el repo en GitHub (comprobar colisión del nombre) y: `git remote add origin <url> && git push -u origin main`.
 Ver DECISIONS.md para decisiones con alternativa.
+
+## Entorno bio (esta fase)
+- Hecho: `bio/share/{mgr.sh,bio.sh,envs/*.yml}`, `--bio-manager`, `plasmid-bio run|hook|update|import|rebuild|kernels`, gancho `extra.yml`, tests con gestores falsos (118 ok).
+- Probar en la VM/portátil: `./install.sh install bio --bio-manager X` para los 3 gestores (solver real, tiempos, espacio ~10-15 GB), `bioon`, RStudio con el R del entorno, kernels Jupyter, IGV/GATK con Java 17, Apptainer con AppArmor, URLs `TODO-verificar-URL`.
+- Pendiente: el environment de Pepe (se pone en `extra.yml`); versiones pinneadas (`python=3.12`, `r-base=4.4`) por revisar con el solver real.
+

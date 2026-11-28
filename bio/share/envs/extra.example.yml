@@ -1,0 +1,13 @@
+# GANCHO PARA TU ENTORNO: copia este fichero a ~/.config/plasmid/bio/extra.yml
+# (o ejecuta `plasmid-bio import tu_environment.yml`) y luego `plasmid-bio update`.
+# Se fusiona con bio.yml: si repites un paquete, GANA el tuyo. Soporta channels, dependencies,
+# la sección `- pip:` y `variables:`. Las claves name: y prefix: se ignoran.
+# name: mi-entorno
+# channels:
+#   - conda-forge
+#   - bioconda
+# dependencies:
+#   - paquete
+#   - otro=1.2
+#   - pip:
+#     - paquete-pip==1.0

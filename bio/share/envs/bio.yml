@@ -1,0 +1,96 @@
+# Entorno bioinformático principal de Plasmid (NO es el entorno base del sistema).
+# Fuente canónica: gestor-agnóstico (pixi / micromamba / conda). Prioridad de canales ESTRICTA:
+# conda-forge primero, bioconda después (nunca el canal "defaults").
+# Para añadir tus paquetes NO edites este fichero: usa ~/.config/plasmid/bio/extra.yml
+# (o `plasmid-bio import MI_ENV.yml`), se fusiona al crear/actualizar.
+name: plasmid-bio
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  # --- intérpretes: un solo Python, un solo R, un solo Java ---
+  - python=3.12
+  - r-base=4.4
+  - openjdk=17
+  - libblas=*=*openblas        # un único BLAS (evita mezclar MKL/OpenBLAS)
+  # --- manejo de ficheros y secuencias ---
+  - samtools
+  - bcftools
+  - htslib                     # bgzip, tabix
+  - bedtools
+  - seqkit
+  - seqtk
+  - sra-tools
+  - ncbi-datasets-cli
+  # --- QC y recorte ---
+  - fastqc
+  - multiqc
+  - fastp
+  - cutadapt
+  - trimmomatic
+  # --- alineamiento ---
+  - bwa
+  - bwa-mem2
+  - bowtie2
+  - minimap2
+  - hisat2
+  - star
+  # --- variantes ---
+  - gatk4
+  - picard
+  - freebayes
+  - vcftools
+  - snpeff
+  # --- ensamblado ---
+  - spades
+  - megahit
+  - flye
+  - quast
+  # --- RNA-seq ---
+  - salmon
+  - kallisto
+  - subread
+  - stringtie
+  # --- filogenia y alineamiento múltiple ---
+  - mafft
+  - muscle
+  - trimal
+  - iqtree
+  - raxml-ng
+  - fasttree
+  # --- búsqueda de homología y taxonomía ---
+  - blast
+  - diamond
+  - hmmer
+  - kraken2
+  # --- workflows ---
+  - nextflow
+  - snakemake
+  # --- Python científico ---
+  - numpy
+  - pandas
+  - scipy
+  - matplotlib
+  - seaborn
+  - scikit-learn
+  - biopython
+  - pysam
+  - scanpy
+  - jupyterlab
+  - ipykernel
+  # --- R y Bioconductor (RStudio apunta a ESTE R) ---
+  - r-tidyverse
+  - r-biocmanager
+  - r-irkernel
+  - bioconductor-deseq2
+  - bioconductor-edger
+  - bioconductor-limma
+  - bioconductor-tximport
+  - bioconductor-genomicranges
+  - bioconductor-summarizedexperiment
+  - bioconductor-biostrings
+  - bioconductor-clusterprofiler
+variables:
+  PYTHONNOUSERSITE: "1"        # ignora ~/.local/lib/python*: evita paquetes pip del usuario que rompen el entorno
+  LC_ALL: C.UTF-8
+  LANG: C.UTF-8

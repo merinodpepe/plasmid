@@ -1,0 +1,12 @@
+# CUDA (solo con PLASMID_HAS_NVIDIA=1). Necesita el driver NVIDIA del sistema; el toolkit sale de conda-forge.
+# cuda-version debe ser <= la versión que soporta el driver (nvidia-smi, esquina superior derecha).
+# TODO-verificar: versiones de cuda-version y paquetes en conda-forge.
+name: plasmid-gpu
+channels:
+  - conda-forge
+dependencies:
+  - cuda-version=12.*
+  - cuda-nvcc
+  - cuda-cudart
+variables:
+  PYTHONNOUSERSITE: "1"

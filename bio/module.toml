@@ -1,4 +1,4 @@
 name = "bio"
-description = "Bioinformática en user space: pixi, CLI, BLAST local y vigilancia SLURM"
+description = "Bioinformática en user space: entorno bio aislado (pixi, micromamba o conda), CLI, BLAST local y vigilancia SLURM"
 requires = ["core"]
 default = false

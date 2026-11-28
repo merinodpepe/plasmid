@@ -1,0 +1,14 @@
+# Estructuras 3D (PyMOL arrastra Qt: se mantiene aparte del entorno bio). ChimeraX se descarga aparte.
+name: plasmid-estructuras
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.12
+  - pymol-open-source
+  - biopython
+  - numpy
+  - pandas
+  - matplotlib
+variables:
+  PYTHONNOUSERSITE: "1"

@@ -7,21 +7,48 @@ apt solo usa repos oficiales de Ubuntu (`packages.txt`, con `?` los opcionales).
 
 | Modo | Contenido |
 |------|-----------|
-| `basico` | pixi, python, R, samtools, bcftools, bedtools |
+| `basico` | gestor, python, R, samtools, bcftools, bedtools |
 | `estandar` | básico + RStudio, Jupyter, Docker (lazydocker incluido), Apptainer, Nextflow, Snakemake, IGV, fastqc, multiqc |
 | `completo` | estándar + PyMOL, ChimeraX, BLAST (bases locales), CUDA (solo con NVIDIA) |
 | `custom` | lista propia con `--bio-packages a,b,c` (o `PLASMID_BIO_PACKAGES`) |
 
 Los componentes de cada modo están en `modes/*.txt`.
 
-## Entornos pixi
+## Entorno bioinformático (separado del base)
 
-Los manifiestos están en `pixi/` y se instalan en `~/.local/share/plasmid/pixi/<entorno>/`:
+El entorno base de tu shell **no** es el bio: nada se activa solo. Existe un entorno aparte, `plasmid-bio`, ya construido y compatible (un solo Python 3.12, R 4.4, OpenJDK 17, un solo BLAS OpenBLAS, canales `conda-forge` > `bioconda` con prioridad estricta y sin `defaults`).
+Se crea **solo si no existe** (idempotente): reinstalar no lo toca. Definición canónica: `share/envs/bio.yml` (yml de conda; para pixi se genera el `pixi.toml`).
+Entornos aparte, por aislar Qt y CUDA: `estructuras` (PyMOL) y `gpu` (solo con NVIDIA).
 
-- `genomica`: samtools, bcftools, bedtools, fastqc, multiqc, nextflow, snakemake, jupyterlab, blast, python.
-- `transcriptomica`: R, Bioconductor (DESeq2, edgeR, limma, tximport), salmon, STAR, HISAT2.
-- `estructuras`: PyMOL open source, Biopython.
-- `gpu`: toolkit CUDA de conda-forge (solo con `PLASMID_HAS_NVIDIA=1`; el driver lo pone el sistema).
+Incluye (resumen): QC y recorte (fastqc, multiqc, fastp, cutadapt, trimmomatic), alineamiento (bwa, bwa-mem2, bowtie2, minimap2, hisat2, STAR), variantes (GATK4, picard, freebayes, vcftools, snpEff, bcftools), ensamblado (SPAdes, MEGAHIT, Flye, QUAST), RNA-seq (salmon, kallisto, subread, stringtie), filogenia (MAFFT, MUSCLE, trimAl, IQ-TREE, RAxML-NG, FastTree), homología (BLAST, DIAMOND, HMMER, Kraken2), datos (sra-tools, ncbi-datasets, seqkit, htslib), Nextflow, Snakemake, Python científico + JupyterLab y R/Bioconductor (DESeq2, edgeR, limma, tximport, clusterProfiler...).
+
+## Gestor: pixi, micromamba o conda
+
+`./install.sh install bio --bio-manager pixi|micromamba|conda` (o la pregunta del instalador). Se guarda en `BIO_MANAGER` de `config.env`.
+- **pixi** (por defecto): rápido, lockfile reproducible (`pixi.lock`).
+- **micromamba**: binario único, 100% compatible con `environment.yml` y comandos `conda`; raíz propia en `~/.local/share/plasmid/mamba`.
+- **conda** (Miniforge): para quien ya trabaja con conda; no hace `conda init` ni activa `base`.
+Todo en user space y con un `condarc` propio (`channel_priority: strict`, sin `defaults`).
+
+## Activar el entorno
+
+```
+bioon [bio|estructuras|gpu]   # activa en esta shell (alias: bio)
+bioff                         # desactiva
+plasmid-bio env               # shell nueva con el entorno
+plasmid-bio run -e bio CMD    # una orden dentro del entorno
+```
+El widget de shell "entorno activo" lee el mismo fichero (`bioon` y `plasmid-bio env` lo escriben). El bloque `bioon/bioff` se añade a `~/.bashrc`/`~/.zshrc` con marcas y se quita con `remove`.
+Al activar: `RSTUDIO_WHICH_R` apunta al R del entorno, `R_LIBS_USER` es propio, `PYTHONNOUSERSITE=1`, `LC_ALL=C.UTF-8`, y bajo SLURM los hilos OpenMP/BLAS siguen `SLURM_CPUS_PER_TASK`. Kernels Jupyter registrados: "Plasmid bio (Python)" y "(R)".
+
+## Tu propio environment (gancho)
+
+Copia `~/.config/plasmid/bio/extra.example.yml` a `extra.yml`, o `plasmid-bio import tu_environment.yml`, y luego `plasmid-bio update`.
+Se fusiona con `bio.yml` (si repites paquete, gana el tuyo; `channels`, `dependencies`, `- pip:` y `variables:`). `plasmid-bio rebuild` recrea desde cero. Con pixi, los pip de git (`git+https`) no se traducen: instálalos a mano.
+
+## Apptainer y AppArmor
+
+Ubuntu 24.04+ restringe los user namespaces sin privilegios (`kernel.apparmor_restrict_unprivileged_userns=1`): Apptainer sin root puede fallar. El instalador solo avisa; la solución (perfil AppArmor para `~/.local/opt/apptainer/...` o el sysctl) requiere root. Sin duplicados: no instales por apt samtools/R/Java; dentro de `bioon` mandan los del entorno.
 
 ## Herramientas descargadas
 
@@ -41,11 +68,11 @@ Docker necesita el paquete `docker.io` y, aparte, `sudo usermod -aG docker $USER
 ## CLI `plasmid-bio`
 
 ```
-plasmid-bio env <nombre>          # shell pixi en genomica|transcriptomica|estructuras|gpu
+plasmid-bio env <nombre>          # shell con el entorno (bio|estructuras|gpu)
 plasmid-bio active                # entorno activo (fichero $XDG_RUNTIME_DIR/plasmid/bio-env)
 plasmid-bio envs                  # entornos instalados
 plasmid-bio blastdb <nombre> [-y] # swissprot|pdbaa|nt|nr, comprueba espacio y pide confirmación
-plasmid-bio status                # resumen; funciona aunque no haya pixi
+plasmid-bio status                # resumen; funciona aunque no haya gestor
 ```
 
 ## Vigilancia SLURM
@@ -62,7 +89,7 @@ ficheros anteriores. Estilo provisional.
 ## Desinstalar
 
 `./install.sh remove bio` borra los ficheros registrados, las herramientas de `~/.local/opt`
-y, si hay terminal y confirmas, los entornos pixi. Sin terminal los conserva y avisa.
+y, si hay terminal y confirmas, los entornos. Sin terminal los conserva y avisa.
 
 ## Pruebas
 

@@ -49,3 +49,10 @@ Formato: decisión — motivo — alternativa.
 - Tema GTK/Qt/iconos/cursor por matugen (`plasmid-theme-apply`); fastfetch con logo propio. Probar primero en una VM.
 ## 28. Merge
 - El módulo `desk` solo existía en el tar; se fusionó con los commits del dragón (v8) en un único historial.
+## 29. Entorno bio separado del base + gestor elegible
+- El entorno base (shell/sistema) NO es el bio. Un único entorno `plasmid-bio` (antes 3 por tema) con todo lo compatible; `estructuras` (Qt/PyMOL) y `gpu` aparte. Creación idempotente; nada se activa solo (`bioon`/`bioff`).
+- Gestor por instalador (`--bio-manager`): **pixi por defecto** (rápido, `pixi.lock`), **micromamba** como alternativa (compatibilidad total con `environment.yml`/CLI conda, binario único), **conda** (Miniforge) para quien ya lo usa. Una sola fuente yml (`bio/share/envs/*.yml`); el `pixi.toml` se genera. Razón de no elegir uno solo: pixi no replica todo el flujo `conda env`, y micromamba sin lockfile es menos reproducible.
+- Prioridad de canales estricta conda-forge > bioconda, sin `defaults` (condarc propio).
+- Gancho para el environment de Pepe: `~/.config/plasmid/bio/extra.yml` / `plasmid-bio import`, se fusiona (gana el usuario). Riesgo: mezclar canales/versiones del yml del usuario puede romper el solver; `plasmid-bio rebuild` y `extra.yml.bak` ayudan.
+- Alternativas descartadas: un entorno por tema (más solver, más disco, herramientas duplicadas); activar bio en `base` (rompe `apt`/Python del sistema).
+

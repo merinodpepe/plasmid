@@ -24,6 +24,7 @@ Opciones:
   --profile P         minimo | estudiante | completo
   --bio-mode M        basico | estandar | completo | custom
   --bio-packages L    lista separada por comas (con --bio-mode custom)
+  --bio-manager G     pixi (por defecto) | micromamba | conda: gestor del entorno bio
   --dragon N          off | save | full   (por defecto según hardware)
   --accept-sec-legal  acepta el aviso legal del módulo sec (no interactivo)
   --dry-run           muestra lo que haría sin tocar nada
@@ -33,7 +34,7 @@ Opciones:
 U
 }
 
-CMD=install; MODS=(); PROFILE=""; BIO_MODE=""; BIO_PKGS=""; DRAGON=""; BACKUP=1; JSON=0
+CMD=install; MODS=(); PROFILE=""; BIO_MODE=""; BIO_PKGS=""; BIO_MGR=""; DRAGON=""; BACKUP=1; JSON=0
 PLASMID_DRY=0; PLASMID_YES=0; SEC_ACCEPT=0
 while [ $# -gt 0 ]; do
   case $1 in
@@ -41,6 +42,7 @@ while [ $# -gt 0 ]; do
     --profile) PROFILE=$2; shift;;
     --bio-mode) BIO_MODE=$2; shift;;
     --bio-packages) BIO_PKGS=$2; shift;;
+    --bio-manager) BIO_MGR=$2; shift;;
     --dragon) DRAGON=$2; shift;;
     --accept-sec-legal) SEC_ACCEPT=1;;
     --dry-run) PLASMID_DRY=1;;
@@ -130,6 +132,7 @@ choose_options() {
   hw_detect
   if [[ " $mods " == *" bio "* ]]; then
     [ -z "$BIO_MODE" ] && BIO_MODE=$(ui_choose "Modo bioinformática" estandar basico estandar completo custom)
+    [ -z "$BIO_MGR" ] && BIO_MGR=$(ui_choose "Gestor del entorno bio (pixi: rápido y con lockfile; micromamba/conda: compatibles con environment.yml)" pixi pixi micromamba conda)
     if [ "$BIO_MODE" = custom ] && [ -z "$BIO_PKGS" ]; then
       if ui_interactive; then read -r -p "Paquetes (coma): " BIO_PKGS; fi
     fi
@@ -142,8 +145,11 @@ choose_options() {
     fi
   fi
   [ -z "$BIO_MODE" ] && BIO_MODE=estandar
+  [ -z "$BIO_MGR" ] && BIO_MGR=${PLASMID_BIO_MANAGER:-$(conf_get BIO_MANAGER || true)}
+  [ -z "$BIO_MGR" ] && BIO_MGR=pixi
+  case $BIO_MGR in pixi|micromamba|conda) ;; *) die "gestor bio desconocido: $BIO_MGR (pixi|micromamba|conda)";; esac
   [ -z "$DRAGON" ] && DRAGON=off
-  export PLASMID_BIO_MODE=$BIO_MODE PLASMID_BIO_PACKAGES=$BIO_PKGS PLASMID_DRAGON=$DRAGON
+  export PLASMID_BIO_MANAGER=$BIO_MGR PLASMID_BIO_MODE=$BIO_MODE PLASMID_BIO_PACKAGES=$BIO_PKGS PLASMID_DRAGON=$DRAGON
   export PLASMID_POWER_SAVE=$HW_POWER_SAVE PLASMID_HAS_NVIDIA=$HW_HAS_NVIDIA PLASMID_SEC_ACCEPT=$SEC_ACCEPT
   export PLASMID_GPU_CLASS=$HW_GPU_CLASS
 }
@@ -184,7 +190,7 @@ hw_print | sed 's/^/  /'
 do_backup
 conf_set POWER_SAVE "$HW_POWER_SAVE"
 conf_set GPU_CLASS "$HW_GPU_CLASS"
-[[ " ${PLAN[*]} " == *" bio "* ]] && conf_set BIO_MODE "$BIO_MODE"
+[[ " ${PLAN[*]} " == *" bio "* ]] && { conf_set BIO_MODE "$BIO_MODE"; conf_set BIO_MANAGER "$BIO_MGR"; }
 [[ " ${PLAN[*]} " == *" visual "* ]] && conf_set DRAGON "$DRAGON"
 for m in "${PLAN[@]}"; do install_module "$m"; done
 log "listo. Cierra sesión y entra con Hyprland (greetd) para ver los cambios."
