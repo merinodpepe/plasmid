@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Plasmid
+Description=Hélice de ADN sobre fondo oscuro
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/plasmid
+ScriptFile=/usr/share/plymouth/themes/plasmid/plasmid.script

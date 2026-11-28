@@ -1,0 +1,1 @@
+Plasmid. Software libre; cada paquete conserva su licencia (ver /usr/share/doc/*/copyright).

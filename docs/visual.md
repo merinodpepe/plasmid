@@ -15,24 +15,57 @@ Capa visual de Plasmid sobre `core`: reproductor de Spotify con espectro, gestor
 
 ## Terminales y proyectos
 
-**`plasmid-term`** gestiona sesiones tmux dentro de kitty (clase `plasmid-term`):
+Zellij sustituye a tmux (decisión cerrada). Ambos scripts lanzan Zellij dentro de kitty (clase `plasmid-term`). La configuración está en `core/dotfiles/zellij/` (`config.kdl`, `layouts/default|rust|bio.kdl`); el tema `plasmid` lo genera matugen en `~/.config/zellij/themes/plasmid.kdl`. Requiere Zellij >= 0.41. Lo instala `core/hooks/install.sh` en `~/.local/bin` (binario oficial; si falla, `cargo install --locked zellij`).
+
+**`plasmid-term`** gestiona sesiones de Zellij dentro de kitty:
 
 ```bash
-plasmid-term new [nombre]   # nueva sesión (por defecto term-HHMMSS)
-plasmid-term list           # sesiones de tmux con su estado
-plasmid-term attach NOMBRE  # abre kitty enganchado a la sesión
+plasmid-term new [nombre]   # nueva sesión (por defecto term-HHMMSS); crea o reanuda
+plasmid-term list           # nombres de sesiones (zellij list-sessions -ns)
+plasmid-term attach NOMBRE  # abre kitty enganchado a la sesión (zellij attach --create)
 plasmid-term pick           # selector fzf
 ```
 
-**`plasmid-proj`** es el gestor de proyectos. Los candidatos son los directorios que zoxide conoce dentro de las raíces (en orden de frecuencia) más los que contienen `.git` hasta 3 niveles por debajo de cada raíz. Las raíces están en `PLASMID_PROJECT_ROOTS` (por defecto `~/proyectos`, `~/projects`, `~/Projects`, `~/dev`, `~/code`, `~/src`, separadas por `:`).
+**`plasmid-proj`** es el gestor de proyectos. Los candidatos son:
+
+1. los directorios que zoxide conoce dentro de las raíces, en orden de frecuencia;
+2. los directorios sin visitar que contienen un marcador de proyecto, hasta 3 niveles por debajo de cada raíz. Marcadores: `.git`, `Cargo.toml`, `pyproject.toml`, `package.json`, `pixi.toml`, `Makefile`, `.desk.json`. No baja a `target/`, `node_modules/` ni `.git/`.
+
+Las raíces están en `PLASMID_PROJECT_ROOTS` (por defecto `~/proyectos`, `~/projects`, `~/Projects`, `~/dev`, `~/code`, `~/src`, separadas por `:`).
 
 ```bash
-plasmid-proj list | pick | add DIR | open DIR
+plasmid-proj list [--kinds] | pick | add DIR | open DIR
 ```
 
-`open` registra el directorio en zoxide y abre (o une, si ya estás en tmux) una sesión tmux con el nombre del directorio saneado (`[A-Za-z0-9_-]`).
+`list` imprime solo rutas. `list --kinds` antepone los tipos detectados: `[git cargo] /ruta/proyecto` (`[dir]` si es un directorio visitado sin marcadores). El selector `pick` usa ese formato.
 
-Atajos: `Super + Shift + Return` nueva terminal; `Super + O` selector de proyecto (kitty flotante, clase `plasmid-picker`); `Super + Shift + O` selector de sesiones tmux.
+`open` registra el directorio en zoxide y:
+
+- fuera de Zellij: abre kitty con la sesión `NOMBRE` (si ya existe, la reanuda con `zellij attach`; si no, la crea con el layout elegido);
+- dentro de Zellij (variable `ZELLIJ`): no anida; abre una pestaña nueva con `zellij action new-tab`.
+
+Layout automático: `Cargo.toml` -> `rust` (editor + `cargo watch -x test`, o `cargo test`, y una shell); `pixi.toml` -> `bio` (editor + `pixi shell` y una shell); otro caso -> `default`.
+
+### `.desk.json` (opcional, en la raíz del proyecto)
+
+Todos los campos son opcionales. Si el fichero no es un objeto JSON válido, se ignora entero y se usan los valores automáticos.
+
+| Campo | Tipo | Efecto |
+|-------|------|--------|
+| `name` | string | nombre de la sesión (se sanea a `[A-Za-z0-9_-]`); por defecto, la carpeta |
+| `layout` | string | `default`, `rust`, `bio` o ruta a un `.kdl` (relativa al proyecto o absoluta). Si no es válido, aviso y layout automático |
+| `cmd` | string | comando que se ejecuta en el primer panel. Con `cmd`, el layout elegido se sustituye por uno temporal de un panel (en `$XDG_RUNTIME_DIR/plasmid/`) |
+| `icon` | string | reservado: no lo usa ningún componente todavía |
+
+```json
+{ "name": "tesis", "layout": "bio", "cmd": "pixi run notebook" }
+```
+
+Atención: `cmd` se ejecuta al abrir el proyecto. No abras proyectos ajenos sin revisar su `.desk.json`.
+
+Atajos: `Super + Shift + Return` nueva terminal; `Super + O` selector de proyecto (kitty flotante, clase `plasmid-picker`); `Super + Shift + O` selector de sesiones de terminal.
+
+Atajos dentro de Zellij (`config.kdl`, con Alt para no chocar con Super): `Alt n` panel nuevo, `Alt d` / `Alt r` dividir abajo / a la derecha, `Alt t` pestaña nueva, `Alt x` cerrar panel, `Alt h/j/k/l` mover el foco.
 
 Para probar sin abrir nada: `PLASMID_PROJ_DRY=1 plasmid-proj open DIR` y `PLASMID_TERM_DRY=1 plasmid-term new NOMBRE` imprimen el comando que ejecutarían.
 

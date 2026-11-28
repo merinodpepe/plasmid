@@ -3,7 +3,10 @@
 //! Cliente: recibe una línea `{"ev":"state",...}` al conectar y otra en cada cambio.
 //! Comandos aceptados (una línea JSON): {"cmd":"get"} | {"cmd":"ping"} |
 //!   {"cmd":"usage","day":"YYYY-MM-DD"} | {"cmd":"usage_range","from":"..","to":".."}
-//! Tiempo de pantalla: ~/.local/share/plasmid/usage.db (SQLite), 1 s de precisión, sin contar con reducir_idle (ver DECISIONS).
+//!   {"cmd":"input_stats","range":"today|week"} | {"cmd":"heatmap","kind":"mouse|keys","range":"today|week"} | {"cmd":"purge"}
+//! Métricas de teclado/ratón (solo contadores, ~/.local/share/plasmid/input.db): ver input.rs. `METRICS=off` las desactiva.
+//! Tiempo de pantalla: ~/.local/share/plasmid/usage.db (SQLite), 1 s de precisión, sin contar con reducir_idle ni con inactividad de teclado/ratón (ver DECISIONS).
+mod input;
 mod state;
 mod usage;
 
@@ -16,9 +19,13 @@ use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
+use serde_json::json;
 
 struct Shared {
     usage: Option<usage::Usage>,
+    metrics: Option<input::Metrics>,
+    metrics_on: bool,
+    idle_secs: i64,
     state: State,
     clients: Vec<UnixStream>,
 }
@@ -147,6 +154,39 @@ fn usage_reply(shared: &Arc<Mutex<Shared>>, f: impl FnOnce(&mut usage::Usage) ->
     }
 }
 
+fn day_offset(days: i64) -> String {
+    (chrono::Local::now().date_naive() + chrono::Duration::days(days)).format("%Y-%m-%d").to_string()
+}
+
+/// Respuesta a los comandos de métricas de entrada.
+fn input_reply(shared: &Arc<Mutex<Shared>>, v: &serde_json::Value) -> String {
+    let cmd = v["cmd"].as_str().unwrap_or("");
+    let week = v["range"].as_str() == Some("week");
+    let (from, to) = (if week { day_offset(-6) } else { today() }, today());
+    let mut g = shared.lock().unwrap();
+    let (on, status) = (g.metrics_on, g.state.input.clone());
+    let ppm = g.state.ppm;
+    let hint = if status == "sin-permiso" { input::HINT_PERMISSION } else { "" };
+    let r = match g.metrics.as_mut() {
+        None => return "{\"ev\":\"error\",\"msg\":\"sin base de datos\"}\n".to_string(),
+        Some(m) => match cmd {
+            "input_stats" => m.stats(&from, &to).map(|mut s| {
+                s["ev"] = "input_stats".into(); s["range"] = (if week { "week" } else { "today" }).into();
+                s["enabled"] = on.into(); s["status"] = status.into(); s["hint"] = hint.into();
+                s["ppm"] = ppm.into(); s["wpm"] = (ppm / 5).into(); s
+            }),
+            "heatmap" => m.heatmap(if v["kind"].as_str() == Some("keys") { "keys" } else { "mouse" }, &from, &to).map(|mut s| {
+                s["ev"] = "heatmap".into(); s["range"] = (if week { "week" } else { "today" }).into(); s
+            }),
+            _ => m.purge().map(|_| json!({"ev":"purged"})),
+        },
+    };
+    match r {
+        Ok(v) => format!("{}\n", v),
+        Err(e) => format!("{{\"ev\":\"error\",\"msg\":\"{}\"}}\n", e.to_string().replace('"', "'")),
+    }
+}
+
 fn client_thread(stream: UnixStream, shared: Arc<Mutex<Shared>>) {
     if let Ok(w) = stream.try_clone() {
         let mut w = w;
@@ -169,6 +209,7 @@ fn client_thread(stream: UnixStream, shared: Arc<Mutex<Shared>>) {
                 let from = v["from"].as_str().map(String::from).unwrap_or_else(|| to.clone());
                 u.range(&from, &to)
             }),
+            Some("input_stats") | Some("heatmap") | Some("purge") => input_reply(&shared, &v),
             _ => "{\"ev\":\"error\",\"msg\":\"cmd desconocido\"}\n".to_string(),
         };
         if w.write_all(reply.as_bytes()).is_err() { return; }
@@ -187,8 +228,11 @@ fn main() {
     init.reduce_motion = parse_reduce_motion(&std::fs::read_to_string(config_env_path()).unwrap_or_default());
     refresh_hypr(&mut init);
     init.recompute();
+    let cfg0 = std::fs::read_to_string(config_env_path()).unwrap_or_default();
     let shared = Arc::new(Mutex::new(Shared {
         usage: usage::Usage::open(&data_dir().join("usage.db")).map_err(|e| eprintln!("usage.db: {e}")).ok(),
+        metrics: input::Metrics::open(&data_dir().join("input.db")).map_err(|e| eprintln!("input.db: {e}")).ok(),
+        metrics_on: input::parse_metrics_on(&cfg0), idle_secs: input::parse_idle_secs(&cfg0),
         state: init, clients: Vec::new() }));
 
     let (tx, rx) = channel::<()>();
@@ -202,7 +246,9 @@ fn main() {
             let mut prev = read_cpu_times().unwrap_or((0, 0));
             loop {
             let b = read_battery();
-            let rm = parse_reduce_motion(&std::fs::read_to_string(config_env_path()).unwrap_or_default());
+            let cfg = std::fs::read_to_string(config_env_path()).unwrap_or_default();
+            let rm = parse_reduce_motion(&cfg);
+            { let mut g = sh.lock().unwrap(); g.metrics_on = input::parse_metrics_on(&cfg); g.idle_secs = input::parse_idle_secs(&cfg); }
             let cur = read_cpu_times().unwrap_or(prev);
             let load = cpu_load(prev, cur);
             prev = cur;
@@ -213,7 +259,55 @@ fn main() {
             }
         });
     }
-    // Contador de tiempo de pantalla: 1 s por tick a la clase activa; vuelca a disco cada 30 s.
+    // Métricas de entrada: hilo lector (evdev) -> canal -> contadores. Solo si METRICS no es off.
+    {
+        let (tx, rx) = channel::<input::Raw>();
+        let sh = shared.clone();
+        thread::spawn(move || {
+            let mut src: Box<dyn input::InputSource> = Box::new(input::EvdevSource::default());
+            loop {
+                let on = sh.lock().unwrap().metrics_on;
+                let st = if on { src.scan(&tx) } else { input::SourceStatus::NoDevices };
+                {
+                    let mut g = sh.lock().unwrap();
+                    if let Some(m) = g.metrics.as_mut() { m.live = on && matches!(st, input::SourceStatus::Ok(_)); }
+                }
+                let code = if on { st.code() } else { "off" };
+                if on && st == input::SourceStatus::NoPermission { eprintln!("microtrackd: {}", input::HINT_PERMISSION); }
+                update(&sh, |s| s.input = code.to_string());
+                thread::sleep(Duration::from_secs(10)); // hotplug
+            }
+        });
+        let sh = shared.clone();
+        thread::spawn(move || {
+            for ev in rx {
+                let mut g = sh.lock().unwrap();
+                if !g.metrics_on { continue; }
+                if let Some(m) = g.metrics.as_mut() { m.record(ev, &input::Stamp::now()); }
+            }
+        });
+        // Muestreo del puntero en la rejilla gruesa (solo si se movió) con hyprctl.
+        let sh = shared.clone();
+        thread::spawn(move || loop {
+            thread::sleep(Duration::from_millis(500));
+            let moved = {
+                let mut g = sh.lock().unwrap();
+                let on = g.metrics_on;
+                g.metrics.as_mut().map(|m| m.take_moved()).unwrap_or(false) && on
+            };
+            if !moved { continue; }
+            let (Some(c), Some(ms)) = (hyprctl_json(&["cursorpos"]), hyprctl_json(&["monitors"])) else { continue };
+            let mons: Vec<(f64, f64, f64, f64)> = ms.as_array().map(|a| a.iter().map(|m| {
+                let sc = m["scale"].as_f64().unwrap_or(1.0).max(0.1);
+                (m["x"].as_f64().unwrap_or(0.0), m["y"].as_f64().unwrap_or(0.0),
+                 m["width"].as_f64().unwrap_or(0.0) / sc, m["height"].as_f64().unwrap_or(0.0) / sc)
+            }).collect()).unwrap_or_default();
+            if let Some((gx, gy)) = input::grid_cell(c["x"].as_f64().unwrap_or(-1.0), c["y"].as_f64().unwrap_or(-1.0), &mons) {
+                if let Some(m) = sh.lock().unwrap().metrics.as_mut() { m.add_mouse_cell(&today(), gx, gy); }
+            }
+        });
+    }
+    // Contador de tiempo de pantalla: 1 s por tick a la clase activa (salvo inactividad de entrada); vuelca a disco cada 30 s.
     {
         let sh = shared.clone();
         thread::spawn(move || {
@@ -221,14 +315,28 @@ fn main() {
             loop {
                 thread::sleep(Duration::from_secs(1));
                 let now = chrono::Local::now();
+                let (idle, ppm) = {
+                    let mut g = sh.lock().unwrap();
+                    let (on, lim) = (g.metrics_on, g.idle_secs);
+                    match g.metrics.as_mut() {
+                        Some(m) if on => (m.is_idle(now.timestamp(), lim), m.ppm(now.timestamp())),
+                        _ => (false, 0),
+                    }
+                };
+                let ppm5 = (ppm + 2) / 5 * 5;
+                update(&sh, |s| { s.idle = idle; s.ppm = ppm5; });
                 let mut g = sh.lock().unwrap();
                 let class = g.state.class.clone();
                 let day = now.format("%Y-%m-%d").to_string();
                 let hour = chrono::Timelike::hour(&now) as u8;
                 if let Some(u) = g.usage.as_mut() {
-                    u.tick(&day, hour, &class, 1);
-                    n += 1;
-                    if n >= 30 { n = 0; let _ = u.flush(); }
+                    if !idle { u.tick(&day, hour, &class, 1); }
+                }
+                n += 1;
+                if n >= 30 {
+                    n = 0;
+                    if let Some(u) = g.usage.as_mut() { let _ = u.flush(); }
+                    if let Some(m) = g.metrics.as_mut() { let _ = m.flush(); }
                 }
             }
         });

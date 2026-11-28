@@ -30,6 +30,11 @@ pub struct State {
     pub heat: f64,
     /// true => el fondo animado debe congelarse.
     pub freeze: bool,
+    /// Pulsaciones por minuto (media móvil 60 s, redondeadas a 5) y inactividad de entrada.
+    pub ppm: u32,
+    pub idle: bool,
+    /// Fuente de métricas: on | off | sin-permiso | sin-dispositivos (ver input.rs).
+    pub input: String,
 }
 
 pub const LOW_BATTERY: u8 = 20;

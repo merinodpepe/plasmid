@@ -9,3 +9,7 @@ post_hook = 'pkill -USR1 kitty || true'
 [templates.plasmid]
 input_path = '~/.config/matugen/templates/colors.json'
 output_path = '~/.cache/plasmid/colors.json'
+
+[templates.zellij]
+input_path = '~/.config/matugen/templates/zellij-theme.kdl'
+output_path = '~/.config/zellij/themes/plasmid.kdl'

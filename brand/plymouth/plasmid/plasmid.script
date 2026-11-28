@@ -1,0 +1,94 @@
+# Plasmid: hélice de ADN animada (dos hebras de puntos y travesaños). Solo PNG diminutos.
+# Sin comprobar en un Plymouth real desde el repo: probar con `sudo plymouthd --debug; sudo plymouth --show-splash`.
+Window.SetBackgroundTopColor(0.043, 0.051, 0.078);
+Window.SetBackgroundBottomColor(0.078, 0.071, 0.122);
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+cx = W / 2;
+N = 14;
+amp = H * 0.09;
+step = H * 0.034;
+top = H * 0.5 - step * N / 2 - H * 0.04;
+
+da[0] = Image("dotA-1.png"); da[1] = Image("dotA-2.png"); da[2] = Image("dotA-3.png");
+da[3] = Image("dotA-4.png"); da[4] = Image("dotA-5.png");
+db[0] = Image("dotB-1.png"); db[1] = Image("dotB-2.png"); db[2] = Image("dotB-3.png");
+db[3] = Image("dotB-4.png"); db[4] = Image("dotB-5.png");
+bar = Image("bar.png");
+
+for (i = 0; i < N; i++) {
+  sa[i] = Sprite();
+  sb[i] = Sprite();
+  sr[i] = Sprite();
+}
+
+logo = Image.Text("plasmid", 0.75, 0.80, 0.95);
+slogo = Sprite(logo);
+slogo.SetPosition(cx - logo.GetWidth() / 2, top + step * N + H * 0.04, 10);
+
+sprog = Sprite();
+progress_w = 2;
+
+t = 0;
+fun frame() {
+  t = t + 0.045;
+  for (i = 0; i < N; i++) {
+    ph = t + i * 0.5;
+    sn = Math.Sin(ph);
+    cs = Math.Cos(ph);
+    x1 = cx + amp * sn;
+    x2 = cx - amp * sn;
+    y = top + i * step;
+    k1 = Math.Int((cs + 1) * 2.49);
+    k2 = 4 - k1;
+    sa[i].SetImage(da[k1]);
+    sa[i].SetPosition(x1 - da[k1].GetWidth() / 2, y - da[k1].GetHeight() / 2, 5 + cs);
+    sb[i].SetImage(db[k2]);
+    sb[i].SetPosition(x2 - db[k2].GetWidth() / 2, y - db[k2].GetHeight() / 2, 5 - cs);
+    if (x1 < x2) {
+      lx = x1;
+      w = x2 - x1;
+    } else {
+      lx = x2;
+      w = x1 - x2;
+    }
+    if (w < 2) w = 2;
+    sr[i].SetImage(bar.Scale(w, 2));
+    sr[i].SetPosition(lx, y - 1, 1);
+    sr[i].SetOpacity(0.12 + 0.30 * Math.Abs(sn));
+  }
+}
+Plymouth.SetRefreshFunction(frame);
+
+fun progress_cb(duration, progress) {
+  pw = W * 0.2 * progress;
+  if (pw < 2) pw = 2;
+  sprog.SetImage(bar.Scale(pw, 2));
+  sprog.SetPosition(cx - W * 0.1, top + step * N + H * 0.10, 10);
+  sprog.SetOpacity(0.7);
+}
+Plymouth.SetBootProgressFunction(progress_cb);
+
+# Contraseña de disco cifrado (LUKS): texto y asteriscos.
+spw = Sprite();
+sbul = Sprite();
+fun password_cb(prompt, bullets) {
+  img = Image.Text(prompt, 0.80, 0.85, 1.0);
+  spw.SetImage(img);
+  spw.SetPosition(cx - img.GetWidth() / 2, H * 0.80, 20);
+  spw.SetOpacity(1);
+  s = " ";
+  for (j = 0; j < bullets; j++) s = s + "*";
+  bi = Image.Text(s, 0.49, 0.81, 1.0);
+  sbul.SetImage(bi);
+  sbul.SetPosition(cx - bi.GetWidth() / 2, H * 0.80 + img.GetHeight() + 6, 20);
+  sbul.SetOpacity(1);
+}
+Plymouth.SetDisplayPasswordFunction(password_cb);
+
+fun normal_cb() {
+  spw.SetOpacity(0);
+  sbul.SetOpacity(0);
+}
+Plymouth.SetDisplayNormalFunction(normal_cb);

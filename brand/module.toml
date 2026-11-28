@@ -1,0 +1,4 @@
+name = "brand"
+description = "Identidad Plasmid: os-release, MOTD, Plymouth, GRUB, tuigreet, fastfetch y tema coherente (GTK/Qt/iconos/cursor) con matugen"
+requires = ["core"]
+default = false

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# plasmid-input stats [today|week] | heatmap mouse|keys [today|week] | purge: consulta métricas de teclado y ratón a microtrackd.
+# Solo contadores (sin teclas ni texto). Salida JSON. PLASMID_INPUT_FIXTURES=DIR lee DIR/stats-today.json,
+# heatmap-mouse-week.json, purge.json... en vez del socket (pruebas).
+set -euo pipefail
+SOCK="${XDG_RUNTIME_DIR:-/tmp}/plasmid/microtrackd.sock"
+q() { # $1 = petición JSON, $2 = nombre de fixture; error JSON y rc 0 si el demonio no responde
+  local r err='{"ev":"error","msg":"microtrackd no responde"}'
+  if [ -n "${PLASMID_INPUT_FIXTURES:-}" ]; then
+    cat "$PLASMID_INPUT_FIXTURES/$2.json" 2>/dev/null || printf '%s\n' "$err"; return 0
+  fi
+  [ -S "$SOCK" ] || { echo '{"ev":"error","msg":"microtrackd no está en marcha"}'; return 0; }
+  r=$(printf '%s\n' "$1" | socat -t1 - "UNIX-CONNECT:$SOCK" 2>/dev/null | grep -m1 -E '"ev":"(input_stats|heatmap|purged|error)"') || true
+  printf '%s\n' "${r:-$err}"
+}
+rango() { case "${1:-today}" in today|week) echo "${1:-today}";; *) echo "rango inválido: $1 (today|week)" >&2; exit 2;; esac; }
+case "${1:-stats}" in
+  stats) r=$(rango "${2:-}"); q "$(jq -nc --arg r "$r" '{cmd:"input_stats",range:$r}')" "stats-$r";;
+  heatmap) k="${2:-mouse}"; case "$k" in mouse|keys) ;; *) echo "tipo inválido: $k (mouse|keys)" >&2; exit 2;; esac
+    r=$(rango "${3:-}"); q "$(jq -nc --arg k "$k" --arg r "$r" '{cmd:"heatmap",kind:$k,range:$r}')" "heatmap-$k-$r";;
+  purge) q '{"cmd":"purge"}' purge;;
+  *) echo "uso: $0 stats [today|week]|heatmap mouse|keys [today|week]|purge" >&2; exit 2;;
+esac

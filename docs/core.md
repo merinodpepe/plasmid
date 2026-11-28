@@ -8,9 +8,10 @@ Fuente: `core/` (ver `core/module.toml`, `core/packages.txt`, `core/hooks/instal
 
 | Elemento | Destino | Notas |
 |----------|---------|-------|
-| Paquetes (apt, solo repos oficiales de Ubuntu) | sistema | `greetd`, `kitty`, `tmux`, `zoxide`, `git`, `curl`, `jq`, `socat`, `libnotify-bin`, `pipewire`, `wireplumber`, `xwayland`, `polkitd`, `pciutils`, `build-essential`, `pkg-config`, `cargo`. Opcionales (`?`): `hyprland`, `quickshell`, `tuigreet`, `xdg-desktop-portal-hyprland`, `qt6-base-dev`, `qt6-declarative-dev`, `qt6-shadertools-dev` |
+| Paquetes (apt, solo repos oficiales de Ubuntu) | sistema | `greetd`, `kitty`, `fzf`, `zoxide`, `git`, `curl`, `jq`, `socat`, `libnotify-bin`, `pipewire`, `wireplumber`, `xwayland`, `polkitd`, `pciutils`, `build-essential`, `pkg-config`, `cargo`. Opcionales (`?`): `hyprland`, `quickshell`, `tuigreet`, `libwacom-bin`, `xdg-desktop-portal-hyprland`, `qt6-base-dev`, `qt6-declarative-dev`, `qt6-shadertools-dev` |
 | `dotfiles/hypr/` | `~/.config/hypr/` | `hyprland.lua` carga los submódulos `plasmid.*` con `pcall` |
-| `dotfiles/kitty`, `dotfiles/tmux`, `dotfiles/matugen` | `~/.config/` | colores de matugen para kitty |
+| `dotfiles/kitty`, `dotfiles/zellij`, `dotfiles/matugen` | `~/.config/` | colores de matugen para kitty y el tema `plasmid` de Zellij (`zellij/themes/plasmid.kdl`, lo escribe matugen) |
+| `zellij` (binario) | `~/.local/bin/zellij` | `hooks/install.sh`: descarga el binario oficial de GitHub Releases (URL `TODO-verificar-URL` en el hook, sobrescribible con `PLASMID_ZELLIJ_URL`); si falla, `cargo install --locked zellij` |
 | `dotfiles/greetd/config.toml` | `/etc/greetd/config.toml` | solo en el hook, con `sudo`; `greetd.service` se activa |
 | `qml/` | `~/.config/quickshell/plasmid/core/` | `shell.qml` y el singleton `Microtrack.qml` |
 | `bin/plasmid-reduce-motion`, `bin/plasmid-wallpaper` | `~/.local/bin/` | |
@@ -25,7 +26,7 @@ Fuente: `core/` (ver `core/module.toml`, `core/packages.txt`, `core/hooks/instal
 
 El hook avisa (sin fallar) si Hyprland es anterior a 0.55 o si Quickshell no está instalado. Antes de copiar nada se hace copia de seguridad de `~/.config` en `~/.local/share/plasmid/backups/` (desactivable con `--no-backup`).
 
-Ficheros de configuración de runtime: `~/.config/plasmid/config.env` (`POWER_SAVE`, `GPU_CLASS`, `REDUCE_MOTION`, `DRAGON`, `BIO_MODE`). Lo escribe el instalador y lo leen los scripts.
+Ficheros de configuración de runtime: `~/.config/plasmid/config.env` (`POWER_SAVE`, `GPU_CLASS`, `REDUCE_MOTION`, `DRAGON`, `BIO_MODE`). Lo escribe el instalador y lo leen los scripts. La preferencia de la tableta va en `~/.config/plasmid/tablet.env` (ver «Tableta Wacom»).
 
 ## Atajos de teclado (`hypr/plasmid/binds.lua`)
 
@@ -72,6 +73,36 @@ cmake --install ~/src/quickshell/build
 Después: asegúrate de que `~/.local/bin` está en el `PATH` de la sesión, vuelve a ejecutar `./install.sh install core` (o el perfil) y comprueba `Hyprland --version` (debe ser 0.55 o superior) y `qs --version`. Si el hook sigue avisando, el binario que se usa no es el compilado: revisa el `PATH`.
 
 Desde Hyprland 0.55 la configuración es Lua (`hl.bind`, `hl.dsp.*`, `hl.config`, `hl.window_rule`). Si la API cambia, se ajusta solo en `core/dotfiles/hypr/plasmid/api.lua`.
+
+## Tableta Wacom
+
+Fuente: `core/bin/plasmid-tablet` y `hypr/plasmid/tablet.lua` (cargado con `pcall` desde `hyprland.lua`; sin `tablet.env` no hace nada).
+
+Detección: `libwacom-list-local-devices` (paquete opcional `libwacom-bin`), `/proc/bus/input/devices` y `hyprctl devices -j` (necesita `jq`, que ya está en el núcleo).
+
+Órdenes:
+
+- `plasmid-tablet status`: tabletas, monitores y configuración guardada.
+- `plasmid-tablet map [MONITOR]`: mapea la tableta a un monitor. Sin argumento solo funciona si hay una pantalla; con varias hay que indicar cuál.
+- `plasmid-tablet area [full | W H X Y]`: región activa de la tableta. Sin argumento, la muestra.
+- `plasmid-tablet rotate [0|90|180|270]`: orientación. Sin argumento, la muestra.
+- `plasmid-tablet pressure [default|soft|firm|linear]`: curva de presión guardada. Es solo informativa (ver aviso de Krita y Xournal++).
+
+La preferencia se guarda en `~/.config/plasmid/tablet.env` con las claves `TABLET_NAME`, `TABLET_OUTPUT`, `TABLET_REGION_POS` (`X,Y`), `TABLET_REGION_SIZE` (`WxH`), `TABLET_TRANSFORM` (0 a 3, es decir 0/90/180/270 grados) y `TABLET_PRESSURE`. `tablet.lua` la aplica al arrancar con `input.tablet`. El cambio en vivo usa `hyprctl keyword input:tablet:*`.
+
+- TODO-verificar-API: la clave `input.tablet` y la sintaxis de `region_position`/`region_size` en Hyprland 0.55 Lua. Si el mapeo debe ser por dispositivo, se cambia en `tablet.lua`.
+- Pruebas: `PLASMID_DRY=1` solo imprime lo que haría; `PLASMID_TABLET_NOLIVE=1` guarda la preferencia sin llamar a Hyprland.
+
+Aviso de Krita y Xournal++: ambas tienen su propia configuración de tableta y de curva de presión. `plasmid-tablet pressure` no cambia nada en ellas. En Wayland, comprueba en sus preferencias que la tableta aparece (TODO-verificar en el portátil).
+
+Regla udev opcional (no se instala; requiere root). Solo hace falta si el dispositivo no llega a la sesión con permisos:
+
+```
+# /etc/udev/rules.d/70-plasmid-wacom.rules
+SUBSYSTEM=="input", ATTRS{idVendor}=="056a", TAG+="uaccess"
+```
+
+Después: `sudo udevadm control --reload && sudo udevadm trigger`. TODO-verificar en el portátil.
 
 ## microtrackd: protocolo
 

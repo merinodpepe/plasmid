@@ -1,0 +1,18 @@
+// Proyecto pixi (pixi.toml): editor a la izquierda; a la derecha, el entorno de pixi y una shell.
+layout {
+    pane size=1 borderless=true {
+        plugin location="zellij:tab-bar"
+    }
+    pane split_direction="vertical" {
+        pane size="60%" name="editor" focus=true
+        pane split_direction="horizontal" {
+            pane name="pixi shell" command="bash" {
+                args "-lc" "pixi shell || true; exec bash -l"
+            }
+            pane name="shell"
+        }
+    }
+    pane size=2 borderless=true {
+        plugin location="zellij:status-bar"
+    }
+}

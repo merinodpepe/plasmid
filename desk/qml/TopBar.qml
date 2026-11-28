@@ -77,6 +77,16 @@ Variants {
                        text: Qt.formatDateTime(clock.date, "ddd d MMM") }
             }
             Pill {
+                id: inPill
+                visible: inData.data !== null && inData.data.enabled === true && inData.data.status === "on"
+                hot: inData.data !== null && inData.data.ppm > 0
+                onClicked: Panels.toggle("input")
+                JsonProc { id: inData; command: ["plasmid-input", "stats", "today"]; interval: 10000 }
+                Text { color: inPill.hot ? Theme.onPrimary : Theme.onSurfaceVariant; font.pixelSize: 12; text: "⌨" }
+                Text { color: inPill.hot ? Theme.onPrimary : Theme.onSurface; font.family: Theme.mono; font.pixelSize: 12
+                       text: (inData.data ? inData.data.wpm : 0) + " wpm" }
+            }
+            Pill {
                 onClicked: Panels.toggle("center")
                 Text { font.pixelSize: 14; text: Weather.icon }
                 Text { color: Theme.onSurface; font.family: Theme.mono; font.pixelSize: 12

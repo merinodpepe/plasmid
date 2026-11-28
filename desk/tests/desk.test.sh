@@ -128,6 +128,9 @@ case "$peticion" in
   *'"cmd":"usage"'*)
     dia=$(jq -r .day <<<"$peticion")
     printf '{"ev":"usage","day":"%s","total":120,"apps":[{"app":"kitty","secs":120}],"hours":[0,0,0,0,0,0,0,0,0,120,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}\n' "$dia";;
+  *'"cmd":"input_stats"'*) printf '{"ev":"input_stats","range":"week","enabled":true,"status":"on","ppm":40,"wpm":8,"wpm_peak":31,"keys":900,"clicks":50,"scroll":120,"mouse_px":5000,"hours":[],"days":[]}\n';;
+  *'"cmd":"heatmap"'*) printf '{"ev":"heatmap","kind":"mouse","range":"today","gx":48,"gy":27,"max":3,"cells":[[1,2,3]]}\n';;
+  *'"cmd":"purge"'*) printf '{"ev":"purged"}\n';;
   *) printf '{"ev":"error","msg":"cmd desconocido"}\n';;
 esac
 EOF
@@ -162,8 +165,8 @@ plan() { # plan PERFIL: salida del dry-run del instalador con hardware falso
 }
 PLAN_E=$(plan estudiante)
 PLAN_C=$(plan completo)
-check "perfil estudiante instala desk (plan: core desk bio)" contiene "$PLAN_E" "plan: core desk bio  (dry-run)"
-check "perfil completo instala desk (plan: core desk bio visual)" contiene "$PLAN_C" "plan: core desk bio visual  (dry-run)"
+check "perfil estudiante instala desk (plan: core desk bio)" contiene "$PLAN_E" "plan: core desk bio brand  (dry-run)"
+check "perfil completo instala desk (plan: core desk bio visual)" contiene "$PLAN_C" "plan: core desk bio visual brand  (dry-run)"
 
 # ── scripts: sintaxis, permisos, shellcheck ───────────────────────────────
 echo "== desk/bin: sintaxis y permisos"
@@ -254,6 +257,38 @@ OUT=$(dx XDG_RUNTIME_DIR="$TMP/rt-vacio" bash "$ST_BIN" day); RC=$?
 check "sin microtrackd: rc 0" [ "$RC" -eq 0 ]
 check "sin microtrackd: JSON de error" jqs '.ev=="error"' "$OUT"
 check "argumento desconocido -> rc 2" rc_es 2 dx XDG_RUNTIME_DIR="$RTS" bash "$ST_BIN" nope
+
+# ── plasmid-input ─────────────────────────────────────────────────────────
+echo "== plasmid-input (socat falso y fixtures)"
+IN_BIN="$BIN/plasmid-input"
+H="$TMP/home-in"; mkdir -p "$H"
+OUT=$(dx XDG_RUNTIME_DIR="$RTS" bash "$IN_BIN" stats week)
+check "stats week: respuesta input_stats" jqs '.ev=="input_stats" and .wpm_peak==31' "$OUT"
+check "stats week: envía cmd input_stats con range week" llamado '"cmd":"input_stats","range":"week"'
+OUT=$(dx XDG_RUNTIME_DIR="$RTS" bash "$IN_BIN" heatmap keys today)
+check "heatmap: respuesta heatmap" jqs '.ev=="heatmap"' "$OUT"
+check "heatmap: envía kind y range" llamado '"cmd":"heatmap","kind":"keys","range":"today"'
+OUT=$(dx XDG_RUNTIME_DIR="$RTS" bash "$IN_BIN" purge)
+check "purge: respuesta purged" jqs '.ev=="purged"' "$OUT"
+OUT=$(dx XDG_RUNTIME_DIR="$TMP/rt-vacio" bash "$IN_BIN" stats); RC=$?
+check "sin microtrackd: rc 0" [ "$RC" -eq 0 ]
+check "sin microtrackd: JSON de error" jqs '.ev=="error"' "$OUT"
+OUT=$(dx SOCAT_FALLA=1 XDG_RUNTIME_DIR="$RTS" bash "$IN_BIN" stats)
+check "socket huérfano: JSON de error" jqs '.ev=="error"' "$OUT"
+mkdir -p "$TMP/in-fix"
+echo '{"ev":"input_stats","ppm":7,"wpm":1}' > "$TMP/in-fix/stats-today.json"
+echo '{"ev":"heatmap","kind":"mouse","cells":[]}' > "$TMP/in-fix/heatmap-mouse-week.json"
+OUT=$(dx PLASMID_INPUT_FIXTURES="$TMP/in-fix" bash "$IN_BIN" stats)
+check "fixtures: stats today sin socket" jqs '.ppm==7' "$OUT"
+OUT=$(dx PLASMID_INPUT_FIXTURES="$TMP/in-fix" bash "$IN_BIN" heatmap mouse week)
+check "fixtures: heatmap mouse week sin socket" jqs '.kind=="mouse"' "$OUT"
+check "rango inválido -> rc 2" rc_es 2 dx XDG_RUNTIME_DIR="$RTS" bash "$IN_BIN" stats ayer
+check "tipo de mapa inválido -> rc 2" rc_es 2 dx XDG_RUNTIME_DIR="$RTS" bash "$IN_BIN" heatmap teclas
+privacidad_ok() { # test de esquema presente y opciones de privacidad documentadas
+  grep -q 'schema_has_no_keycodes_or_text' "$ROOT/core/daemons/microtrackd/src/input.rs" \
+    && grep -q 'METRICS=off' "$DESK/docs/desk.md" && grep -q 'purge' "$DESK/docs/desk.md"
+}
+check "privacidad: test de esquema en input.rs y METRICS=off/purge documentados" privacidad_ok
 
 # ── plasmid-sysstat ───────────────────────────────────────────────────────
 echo "== plasmid-sysstat (/proc real)"

@@ -64,8 +64,8 @@ valid_module() { [ -f "$ROOT/$1/module.toml" ]; }
 profile_modules() {
   case $1 in
     minimo) echo core;;
-    estudiante) echo core desk bio;;
-    completo) echo core desk bio visual;;   # sec nunca va en un perfil: se añade a mano
+    estudiante) echo core desk bio brand;;
+    completo) echo core desk bio visual brand;;   # sec nunca va en un perfil: se añade a mano
     *) die "perfil desconocido: $1";;
   esac
 }

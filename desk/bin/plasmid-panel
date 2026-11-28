@@ -3,8 +3,8 @@
 # Paneles: center screentime net eq player wallpapers power overview lock
 set -euo pipefail
 case "${1:-}" in
-  center|screentime|net|eq|player|wallpapers|power|overview) qs -p "$HOME/.config/quickshell/plasmid/core/shell.qml" ipc call desk toggle "$1";;
+  center|screentime|input|net|eq|player|wallpapers|power|overview) qs -p "$HOME/.config/quickshell/plasmid/core/shell.qml" ipc call desk toggle "$1";;
   lock) qs -p "$HOME/.config/quickshell/plasmid/core/shell.qml" ipc call desk lock;;
   close) qs -p "$HOME/.config/quickshell/plasmid/core/shell.qml" ipc call desk closeAll;;
-  *) echo "uso: plasmid-panel center|screentime|net|eq|player|wallpapers|power|overview|lock|close" >&2; exit 2;;
+  *) echo "uso: plasmid-panel center|screentime|input|net|eq|player|wallpapers|power|overview|lock|close" >&2; exit 2;;
 esac

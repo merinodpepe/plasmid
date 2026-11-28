@@ -218,6 +218,71 @@ env -i HOME="$H_VACIO" XDG_CONFIG_HOME="$H_VACIO/.config" PLASMID_WALLPAPERS="$H
     LOG_LLAMADAS="$LOG" PATH="$FB:/usr/bin:/bin" bash "$WP" next >/dev/null 2>&1; RC=$?
 check "next sin imágenes -> rc 1" [ "$RC" -eq 1 ]
 
+echo "== plasmid-tablet (fixtures: sin tableta, una Wacom, varias pantallas)"
+PT="$ROOT/core/bin/plasmid-tablet"
+TB="$TMP/tablet"; mkdir -p "$TB/home"
+: > "$TB/proc-vacio"; : > "$TB/libwacom-vacio"
+echo '{"tablets":[]}' > "$TB/dev-vacio.json"
+echo '[{"name":"DP-1"}]' > "$TB/mon-una.json"
+printf 'N: Name="Wacom Intuos BT S Pen"\n' > "$TB/proc-wacom"
+echo '[{"name":"eDP-1"}]' > "$TB/mon-edp.json"
+echo '{"tablets":[{"name":"Wacom One"}]}' > "$TB/dev-una.json"
+echo '[{"name":"DP-1"},{"name":"HDMI-A-1"}]' > "$TB/mon-dos.json"
+PROC=""; DEV=""; MON=""; DRY=0
+# pt ORDEN...: usa los fixtures PROC, DEV y MON; DRY=1 activa PLASMID_DRY. Sin hyprctl (NOLIVE).
+pt() {
+  env -i HOME="$TB/home" PATH=/usr/bin:/bin PLASMID_DRY="$DRY" PLASMID_TABLET_NOLIVE=1 \
+      PLASMID_TABLET_CONF="$TB/tablet.env" PLASMID_TABLET_PROC="$PROC" \
+      PLASMID_TABLET_LIBWACOM="$TB/libwacom-vacio" PLASMID_TABLET_DEVICES_JSON="$DEV" \
+      PLASMID_TABLET_MONITORS_JSON="$MON" bash "$PT" "$@"
+}
+
+PROC="$TB/proc-vacio"; DEV="$TB/dev-vacio.json"; MON="$TB/mon-una.json"
+S=$(pt status)
+check "sin tableta: status la indica" contiene "$S" "ninguna detectada"
+pt map DP-1 >/dev/null 2>&1; RC=$?
+check "sin tableta: map falla con rc 1" [ "$RC" -eq 1 ]
+check "sin tableta: no escribe tablet.env" [ ! -e "$TB/tablet.env" ]
+
+PROC="$TB/proc-wacom"; DEV="$TB/dev-vacio.json"; MON="$TB/mon-edp.json"
+S=$(pt status)
+check "una Wacom: status la lista" contiene "$S" "Wacom Intuos BT S Pen"
+check "una Wacom: status lista la pantalla" contiene "$S" "eDP-1"
+pt map >/dev/null 2>&1; RC=$?
+check "map sin argumento con una pantalla -> rc 0" [ "$RC" -eq 0 ]
+check "map guarda TABLET_OUTPUT=eDP-1" grep -qx 'TABLET_OUTPUT=eDP-1' "$TB/tablet.env"
+check "map guarda el nombre de la tableta" grep -q '^TABLET_NAME=Wacom Intuos' "$TB/tablet.env"
+pt rotate 90 >/dev/null 2>&1
+check "rotate 90 guarda TABLET_TRANSFORM=1" grep -qx 'TABLET_TRANSFORM=1' "$TB/tablet.env"
+pt rotate 45 >/dev/null 2>&1; RC=$?
+check "rotate 45 -> rc 2" [ "$RC" -eq 2 ]
+pt area 1920 1080 0 0 >/dev/null 2>&1
+check "area guarda TABLET_REGION_SIZE=1920x1080" grep -qx 'TABLET_REGION_SIZE=1920x1080' "$TB/tablet.env"
+check "area guarda TABLET_REGION_POS=0,0" grep -qx 'TABLET_REGION_POS=0,0' "$TB/tablet.env"
+pt area full >/dev/null 2>&1
+check "area full quita la región" [ "$(grep -c '^TABLET_REGION_' "$TB/tablet.env")" -eq 0 ]
+pt area 0 0 0 0 >/dev/null 2>&1; RC=$?
+check "area con tamaño cero -> rc 2" [ "$RC" -eq 2 ]
+pt pressure soft >/dev/null 2>&1
+check "pressure soft guarda TABLET_PRESSURE" grep -qx 'TABLET_PRESSURE=soft' "$TB/tablet.env"
+pt pressure bogus >/dev/null 2>&1; RC=$?
+check "pressure inválida -> rc 2" [ "$RC" -eq 2 ]
+DRY=1 pt rotate 180 > "$TB/dry.out" 2>&1
+check "DRY: rotate solo imprime [dry-run]" grep -q '\[dry-run\]' "$TB/dry.out"
+check "DRY: no cambia la preferencia" grep -qx 'TABLET_TRANSFORM=1' "$TB/tablet.env"
+DRY=0
+
+PROC="$TB/proc-wacom"; DEV="$TB/dev-una.json"; MON="$TB/mon-dos.json"; rm -f "$TB/tablet.env"
+S=$(pt status)
+check "varias pantallas: status lista ambas" contiene "$S" "DP-1 HDMI-A-1"
+check "tableta de hyprctl (Wacom One) se detecta" contiene "$S" "Wacom One"
+pt map >/dev/null 2>&1; RC=$?
+check "varias pantallas: map sin monitor -> rc 2" [ "$RC" -eq 2 ]
+pt map BOGUS >/dev/null 2>&1; RC=$?
+check "monitor desconocido -> rc 2" [ "$RC" -eq 2 ]
+pt map HDMI-A-1 >/dev/null 2>&1
+check "map HDMI-A-1 guarda TABLET_OUTPUT" grep -qx 'TABLET_OUTPUT=HDMI-A-1' "$TB/tablet.env"
+
 echo
 if [ "$FALLOS" -eq 0 ]; then echo "OK: todas las pruebas pasan"; else echo "FALLOS: $FALLOS"; fi
 [ "$FALLOS" -eq 0 ]

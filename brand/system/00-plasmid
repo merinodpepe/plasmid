@@ -1,0 +1,4 @@
+#!/bin/sh
+# MOTD mínimo de Plasmid.
+up=$(uptime -p 2>/dev/null | sed 's/^up //')
+printf '\n  \033[1;36mplasmid\033[0m  %s  ·  activo %s\n\n' "$(hostname)" "${up:-?}"

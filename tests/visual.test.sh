@@ -4,7 +4,7 @@
 # - glslangValidator sobre los shaders (qsb usa la misma gramática GLSL 440)
 # - tools/mkmask.py produce un PNG RGBA válido con las dimensiones esperadas
 # - progmode, proj, term, dragon-preview y cava con HOME/XDG_* temporales y binarios falsos
-# Nunca toca gsettings, notify-send, kitty ni tmux reales: se sustituyen por falsos en PATH.
+# Nunca toca gsettings, notify-send, kitty ni zellij reales: se sustituyen por falsos en PATH.
 set -uo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 TMP=$(mktemp -d)
@@ -28,14 +28,14 @@ for orden in gsettings notify-send zoxide matugen; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG_LLAMADAS"\n' "$orden" > "$FB/$orden"
   chmod +x "$FB/$orden"
 done
-# tmux falso: list-sessions devuelve una sesión; el resto solo se registra
-cat > "$FB/tmux" <<'EOF'
+# zellij falso: list-sessions -ns devuelve una sesión ("trabajo"); el resto solo se registra
+cat > "$FB/zellij" <<'EOF'
 #!/usr/bin/env bash
-echo "tmux $*" >> "$LOG_LLAMADAS"
-[ "${1:-}" = list-sessions ] && printf 'trabajo\t2 ventanas\tlibre\n'
+echo "zellij $*" >> "$LOG_LLAMADAS"
+[ "${1:-}" = list-sessions ] && printf 'trabajo\n'
 exit 0
 EOF
-chmod +x "$FB/tmux"
+chmod +x "$FB/zellij"
 
 # entorno HOME: aislado HOME ORDEN... (PATH con los falsos delante)
 aislado() {
@@ -167,7 +167,7 @@ check "list con zoxide: descarta lo que está fuera de las raíces" no_contiene 
 : > "$LOG"
 SALIDA_OPEN=$(aislado "$H_PJ" PLASMID_PROJECT_ROOTS="$H_PJ/proyectos" PLASMID_PROJ_DRY=1 \
               bash "$PJ" open "$H_PJ/proyectos/mi proyecto")
-check "open en modo DRY imprime la sesión tmux (nombre saneado)" contiene "$SALIDA_OPEN" "tmux new-session -A -s mi_proyecto -c $H_PJ/proyectos/mi proyecto"
+check "open en modo DRY imprime la sesión Zellij (nombre saneado, layout default)" contiene "$SALIDA_OPEN" "zellij --layout default --session mi_proyecto"
 check "open registra el directorio en zoxide" grep -qF "zoxide add $H_PJ/proyectos/mi proyecto" "$LOG"
 pj open "$H_PJ/no-existe" >/dev/null 2>&1; RC=$?
 check "open de un directorio inexistente -> rc 1" [ "$RC" -eq 1 ]
@@ -176,15 +176,64 @@ check "add delega en zoxide add" grep -qF "zoxide add $H_PJ/fuera" "$LOG"
 pj bogus >/dev/null 2>&1; RC=$?
 check "subcomando inválido -> rc 2" [ "$RC" -eq 2 ]
 
+echo "== plasmid-proj: autodetección y .desk.json"
+# fixtures: un proyecto por tipo de marcador, más casos de poda y de profundidad
+P="$H_PJ/proyectos"
+mkdir -p "$P/crate/target/x" "$P/bioa" "$P/web/node_modules/pkg" "$P/n1/n2/n3/.git" \
+         "$P/m1/m2/m3/m4/.git" "$P/trabajo" "$P/deskok" "$P/roto" "$P/vacio"
+printf '[package]\n' > "$P/crate/Cargo.toml"
+printf '[package]\n' > "$P/crate/target/x/Cargo.toml"
+printf '[project]\n' > "$P/bioa/pixi.toml"
+printf '{}\n' > "$P/web/package.json"
+printf '{}\n' > "$P/web/node_modules/pkg/package.json"
+printf 'all:\n' > "$P/trabajo/Makefile"
+printf '{"name":"Mi Nombre","layout":"bio","cmd":"echo hola \\"mundo\\""}\n' > "$P/deskok/.desk.json"
+printf '{"layout":"noexiste"}\n' > "$P/bioa/.desk.json"
+printf '{no json\n' > "$P/roto/.desk.json"
+KINDS=$(pj list --kinds)
+check "list --kinds: Cargo.toml -> [cargo]" contiene "$KINDS" "[cargo] $P/crate"
+check "list --kinds: pixi.toml (+ .desk.json) -> [pixi desk]" contiene "$KINDS" "[pixi desk] $P/bioa"
+check "list --kinds: package.json -> [node]" contiene "$KINDS" "[node] $P/web"
+check "list --kinds: .git a 3 niveles -> [git]" contiene "$KINDS" "[git] $P/n1/n2/n3"
+check "list --kinds: Makefile -> [make]" contiene "$KINDS" "[make] $P/trabajo"
+check "list --kinds: .desk.json -> [desk]" contiene "$KINDS" "[desk] $P/deskok"
+check "list --kinds: directorio visitado con zoxide y .git -> [git]" contiene "$KINDS" "[git] $P/otro"
+check "list --kinds: directorio sin marcadores no aparece" no_contiene "$KINDS" "$P/vacio"
+check "list: no baja a 4 niveles (m4 ausente)" no_contiene "$KINDS" "/m4"
+check "list: no entra en target/" no_contiene "$KINDS" "/target"
+check "list: no entra en node_modules/" no_contiene "$KINDS" "node_modules"
+check "list: sin duplicados (mi proyecto aparece una vez)" \
+  [ "$(pj list | grep -c 'mi proyecto$')" -eq 1 ]
+check "list (sin --kinds) muestra solo rutas" no_contiene "$(pj list)" "["
+
+: > "$LOG"
+SALIDA_RUST=$(aislado "$H_PJ" PLASMID_PROJECT_ROOTS="$P" PLASMID_PROJ_DRY=1 bash "$PJ" open "$P/crate")
+check "open Cargo.toml -> layout rust" contiene "$SALIDA_RUST" "zellij --layout rust --session crate"
+SALIDA_BIO=$(aislado "$H_PJ" PLASMID_PROJECT_ROOTS="$P" PLASMID_PROJ_DRY=1 bash "$PJ" open "$P/bioa")
+check "open pixi.toml con layout inválido en .desk.json -> cae a bio" contiene "$SALIDA_BIO" "zellij --layout bio --session bioa"
+SALIDA_DESK=$(aislado "$H_PJ" PLASMID_PROJECT_ROOTS="$P" PLASMID_PROJ_DRY=1 bash "$PJ" open "$P/deskok")
+check ".desk.json válido: nombre de sesión desde name (saneado)" contiene "$SALIDA_DESK" "--session Mi_Nombre"
+check ".desk.json válido: cmd genera un layout temporal con el comando escapado" \
+  grep -qF 'echo hola \"mundo\"' "$H_PJ/rt/plasmid/zellij-Mi_Nombre.kdl"
+SALIDA_ROTO=$(aislado "$H_PJ" PLASMID_PROJECT_ROOTS="$P" PLASMID_PROJ_DRY=1 bash "$PJ" open "$P/roto" 2>/dev/null); RC=$?
+check ".desk.json malformado: open sigue con rc 0" [ "$RC" -eq 0 ]
+check ".desk.json malformado: nombre por carpeta y layout automático" contiene "$SALIDA_ROTO" "--layout default --session roto"
+SALIDA_ATTACH=$(aislado "$H_PJ" PLASMID_PROJECT_ROOTS="$P" PLASMID_PROJ_DRY=1 bash "$PJ" open "$P/trabajo")
+check "sesión existente (zellij list-sessions) -> attach sin layout" contiene "$SALIDA_ATTACH" "zellij attach trabajo"
+SALIDA_TAB=$(aislado "$H_PJ" ZELLIJ=0 PLASMID_PROJECT_ROOTS="$P" PLASMID_PROJ_DRY=1 bash "$PJ" open "$P/crate")
+check "dentro de Zellij (ZELLIJ) -> nueva pestaña, no anidar" contiene "$SALIDA_TAB" "zellij action new-tab --name crate --cwd $P/crate --layout rust"
+check "dentro de Zellij: no se abre kitty" no_contiene "$SALIDA_TAB" "kitty"
+
 echo "== plasmid-term"
 PT="$ROOT/visual/bin/plasmid-term"
 H_PT="$TMP/home-pt"; mkdir -p "$H_PT"
 pt() { aislado "$H_PT" PLASMID_TERM_DRY=1 PATH="$FB:/usr/bin:/bin" bash "$PT" "$@"; }
 SALIDA_NEW=$(pt new "prueba sesion")
-check "new en modo DRY imprime kitty + tmux con nombre saneado" contiene "$SALIDA_NEW" "kitty tmux new-session -A -s prueba_sesion -c $H_PT"
-check "new sin nombre genera un nombre term-HHMMSS" contiene "$(pt new)" "-s term-"
+check "new en modo DRY imprime kitty + zellij con nombre saneado" contiene "$SALIDA_NEW" "kitty --class plasmid-term -d $H_PT zellij attach --create prueba_sesion"
+check "new sin nombre genera un nombre term-HHMMSS" contiene "$(pt new)" "zellij attach --create term-"
 SALIDA_LIST=$(pt list)
-check "list muestra las sesiones de tmux (falso)" contiene "$SALIDA_LIST" "trabajo"
+check "list muestra las sesiones de zellij (falso)" contiene "$SALIDA_LIST" "trabajo"
+check "list llama a zellij list-sessions -ns" grep -qF "zellij list-sessions -ns" "$LOG"
 pt attach >/dev/null 2>&1; RC=$?
 check "attach sin nombre -> rc 2" [ "$RC" -eq 2 ]
 

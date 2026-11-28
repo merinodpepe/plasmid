@@ -12,10 +12,10 @@ local function load(name, optional)
   end
 end
 
-for _, m in ipairs({ "env", "monitors", "input", "look", "binds", "rules", "autostart" }) do
+for _, m in ipairs({ "env", "monitors", "input", "tablet", "look", "binds", "rules", "autostart" }) do
   load("plasmid." .. m)
 end
--- Módulos opcionales (los instala cada plásmido): desk, visual, bio, sec, graph, layout
-for _, m in ipairs({ "desk", "visual", "bio", "sec", "graph", "layout" }) do load("plasmid." .. m, true) end
+-- Módulos opcionales (los instala cada plásmido): desk, visual, bio, docker (bio), sec, graph, layout
+for _, m in ipairs({ "desk", "visual", "bio", "docker", "sec", "graph", "layout", "brand" }) do load("plasmid." .. m, true) end
 -- Overrides del usuario (no se pisa al reinstalar)
 load("user", true)

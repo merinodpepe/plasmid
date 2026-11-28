@@ -12,6 +12,7 @@ if [ -z "$lat" ] || [ -z "$lon" ]; then
   loc=$(curl -fsS --max-time 8 https://ipapi.co/json/ 2>/dev/null || echo '{}')
   lat=$(jq -r '.latitude // empty' <<<"$loc"); lon=$(jq -r '.longitude // empty' <<<"$loc")
 fi
+# shellcheck disable=SC2015
 [ -n "$lat" ] && [ -n "$lon" ] || { [ -f "$CACHE" ] && cat "$CACHE" && exit 0; echo '{"error":"sin ubicación"}'; exit 0; }
 raw=$(curl -fsS --max-time 10 "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code&hourly=temperature_2m&forecast_days=2&timezone=auto" 2>/dev/null) \
   || { [ -f "$CACHE" ] && cat "$CACHE" && exit 0; echo '{"error":"sin red"}'; exit 0; }

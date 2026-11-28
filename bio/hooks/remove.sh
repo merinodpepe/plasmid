@@ -30,4 +30,5 @@ if [ -d "$PIXI_DIR" ]; then
     fi
   fi
 fi
+if [ -e "$HOME/.local/bin/lazydocker" ]; then run rm -f -- "$HOME/.local/bin/lazydocker"; fi
 warn "pixi (~/.local/bin/pixi) y las bases BLAST descargadas no se tocan"

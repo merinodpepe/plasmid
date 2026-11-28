@@ -31,7 +31,21 @@ Formato: decisión — motivo — alternativa.
 18. **Ecualizador = EasyEffects** (preset generado `plasmid-eq`), no filter-chain propio. Alternativa: `libpipewire-module-filter-chain` con `pw-cli` (más ligero, sin GUI de terceros).
 19. **Letras: LRCLIB** (por línea; el resaltado por palabra se reparte por longitud, es estimado). **"Cola" = Recientes**: MPRIS no expone la cola de Spotify; la cola real exige Web API con OAuth.
 20. **Bloqueo propio** (`WlSessionLock` + PAM) con `plasmid-lock` que cae a Caelestia si `desk` no está. Riesgo de bloqueo permanente si PAM falla: probar con TTY abierta.
-21. **Zellij vs tmux**: se mantiene tmux (decisión de Pepe pendiente en otro hilo); no se reescribió nada.
+21. **Zellij sustituye a tmux (CERRADA, decisión de Pepe 2026-11-28)**: `plasmid-term`/`plasmid-proj` sobre Zellij, layouts default/rust/bio, tema por matugen, resurrección de sesiones integrada (session_serialization). Binario en user space (TODO-verificar-URL, respaldo cargo).
 22. **Radial de red**: `plasmid-net` propio (nmcli/bluetoothctl). El módulo `graph` no se reutiliza (es un grafo de conectividad, otro propósito).
 23. **Mocks**: `tools/preview/desk_mock.html` es HTML estático, aproximación de diseño; no refleja el render real de Quickshell.
 
+
+## 24. Métricas de entrada (solo contadores)
+- microtrackd lee evdev (grupo `input`, sin sudo automático) y guarda contadores por minuto, mapa de calor de ratón (rejilla 48x27) y 14 zonas fijas de teclado; nunca códigos de tecla ni texto. `METRICS=off` y `purge`. La posición del ratón sale de `hyprctl cursorpos` (evdev solo da movimiento relativo). El tiempo de pantalla se detiene en idle (120 s).
+## 25. Proyectos
+- `plasmid-proj` autodetecta Git/Cargo/pixi/pyproject/package.json/Makefile; `.desk.json` opcional (name, layout, cmd). Riesgo: `cmd` se ejecuta al abrir un repo ajeno (documentado).
+## 26. Wacom y Docker
+- `plasmid-tablet` + `tablet.lua` (map_to_output, API Lua 0.55 sin verificar). lazydocker en user space con `bio` (estándar/completo), widget y SUPER+SHIFT+D.
+## 27. Identidad Plasmid (módulo `brand`, en perfiles estudiante y completo)
+- Toca /etc, /usr/share y /boot SOLO con confirmación explícita (sudo), reversible, con copia de respaldo y `BRAND_ROOT` para probar. Detalle en docs/brand.md.
+- `os-release`: NAME/PRETTY_NAME=Plasmid pero se mantiene `ID=ubuntu`/`ID_LIKE=debian` para no romper apt ni do-release-upgrade; un hook `DPkg::Post-Invoke` (`/etc/apt/apt.conf.d/99plasmid-brand`) lo reaplica tras actualizar base-files.
+- También: /etc/issue*, MOTD y noticias, snapd (solo si no hay snaps), Plymouth, GRUB (`/etc/default/grub.d/99-plasmid.cfg`, nunca /etc/default/grub), greetd. Riesgo: `GRUB_DISTRIBUTOR=Plasmid` puede crear otra entrada EFI en un grub-install posterior.
+- Tema GTK/Qt/iconos/cursor por matugen (`plasmid-theme-apply`); fastfetch con logo propio. Probar primero en una VM.
+## 28. Merge
+- El módulo `desk` solo existía en el tar; se fusionó con los commits del dragón (v8) en un único historial.

@@ -9,7 +9,7 @@ SALIDA=$(mktemp)
 trap 'rm -f "$SALIDA"' EXIT
 
 total=0; fallos=0
-for suite in "$ROOT"/tests/*.test.sh "$ROOT"/bio/tests/*.test.sh "$ROOT"/sec/tests/*.test.sh "$ROOT"/graph/tests/*.test.sh "$ROOT"/desk/tests/*.test.sh; do
+for suite in "$ROOT"/tests/*.test.sh "$ROOT"/bio/tests/*.test.sh "$ROOT"/sec/tests/*.test.sh "$ROOT"/graph/tests/*.test.sh "$ROOT"/desk/tests/*.test.sh "$ROOT"/brand/tests/*.test.sh; do
   [ -f "$suite" ] || continue
   rel=${suite#"$ROOT"/}
   if bash "$suite" >"$SALIDA" 2>&1; then

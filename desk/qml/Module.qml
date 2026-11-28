@@ -8,6 +8,7 @@ Scope {
     TopBar {}
     CenterPanel {}
     ScreenTime {}
+    InputStats {}
     NetRadial {}
     EqPanel {}
     PlayerExpanded {}

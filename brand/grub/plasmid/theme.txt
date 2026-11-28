@@ -1,0 +1,47 @@
+# Tema GRUB de Plasmid: sin logos, fuente Unifont del sistema (la carga 00_header).
+title-text: ""
+desktop-image: "background.png"
+desktop-image-scale-method: "stretch"
+desktop-color: "#0b0d14"
+terminal-font: "Unifont Regular 16"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+
++ label {
+  left = 0
+  top = 12%
+  width = 100%
+  align = "center"
+  text = "plasmid"
+  font = "Unifont Regular 16"
+  color = "#7dcfff"
+}
+
++ boot_menu {
+  left = 30%
+  top = 28%
+  width = 40%
+  height = 44%
+  item_font = "Unifont Regular 16"
+  item_color = "#9aa5ce"
+  selected_item_color = "#7dcfff"
+  item_height = 28
+  item_padding = 6
+  item_spacing = 6
+  scrollbar = false
+}
+
++ progress_bar {
+  id = "__timeout__"
+  left = 30%
+  top = 80%
+  width = 40%
+  height = 6
+  fg_color = "#7aa2f7"
+  bg_color = "#1a1b26"
+  border_color = "#1a1b26"
+  text_color = "#c0caf5"
+  text = ""
+}

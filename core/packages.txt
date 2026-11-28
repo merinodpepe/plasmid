@@ -1,11 +1,12 @@
-# Solo repos oficiales de Ubuntu. Hyprland/quickshell: si la versión de apt es vieja,
+# Solo repos oficiales de Ubuntu. Zellij no va aquí: hooks/install.sh lo instala en ~/.local/bin.
+# Hyprland/quickshell: si la versión de apt es vieja,
 # hooks/install.sh avisa y deja la compilación en user space (ver docs/core.md).
 hyprland?
 quickshell?
 greetd
 tuigreet?
 kitty
-tmux
+fzf
 zoxide
 git
 nala?
@@ -26,3 +27,5 @@ pciutils
 build-essential
 pkg-config
 cargo
+# Tabletas Wacom (opcional): libwacom-list-local-devices para plasmid-tablet. TODO-verificar nombre en Ubuntu 26.04.
+libwacom-bin?

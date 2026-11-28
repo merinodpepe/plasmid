@@ -68,6 +68,79 @@ env PATH="$TMP/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$TMP/rt" USER=tester \
 check "slurm.json generado con squeue falso" grep -q '"id":"4242"' "$TMP/rt/plasmid/slurm.json"
 check "slurm.json marca disponible true" grep -q '"disponible":true' "$TMP/rt/plasmid/slurm.json"
 
+echo "== lazydocker (install.sh y modos)"
+no_contiene_txt() { [[ $1 != *"$2"* ]]; }
+check "estandar incluye lazydocker" tiene "$E" lazydocker
+check "completo incluye lazydocker" tiene "$C0" lazydocker
+check "basico no incluye lazydocker" no_tiene "$B" lazydocker
+LD=$(env PLASMID_ROOT="$ROOT" PLASMID_DRY=1 PLASMID_BIO_MODE=custom PLASMID_BIO_PACKAGES=lazydocker \
+     bash "$ROOT/bio/hooks/install.sh" 2>&1)
+check "install.sh reconoce lazydocker (sin aviso de desconocido)" no_contiene_txt "$LD" "desconocido"
+check "dry-run de lazydocker descarga desde GitHub releases" contiene_txt "$LD" "github.com/jesseduffield/lazydocker/releases"
+
+echo "== plasmid-docker (docker, kitty y lazydocker falsos)"
+PD="$ROOT/bio/bin/plasmid-docker"
+BASH_BIN=$(command -v bash)
+FD="$TMP/fakedocker"; mkdir -p "$FD" "$TMP/vacio" "$TMP/sinld"
+cat > "$FD/docker" <<'SH'
+#!/usr/bin/env bash
+# docker falso: info según FAKE_DOCKER_INFO; listados con los números FAKE_DOCKER_*
+cuenta() { local i; for ((i = 1; i <= $1; i++)); do echo "id$i"; done; }
+case $1 in
+  info)
+    case ${FAKE_DOCKER_INFO:-ok} in
+      ok) exit 0;;
+      denied) echo "permission denied while trying to connect to the Docker daemon socket" >&2; exit 1;;
+      *) echo "Cannot connect to the Docker daemon" >&2; exit 1;;
+    esac;;
+  ps) if [[ $* == *-aq* ]]; then cuenta "${FAKE_DOCKER_ALL:-0}"; else cuenta "${FAKE_DOCKER_RUNNING:-0}"; fi;;
+  images) if [[ $* == *dangling* ]]; then cuenta "${FAKE_DOCKER_DANGLING:-0}"; else cuenta "${FAKE_DOCKER_IMAGES:-0}"; fi;;
+esac
+exit 0
+SH
+# shellcheck disable=SC2016  # $* y $LOG_LLAMADAS se expanden al ejecutar el falso, no aquí
+printf '#!/usr/bin/env bash\necho "kitty $*" >> "$LOG_LLAMADAS"\n' > "$FD/kitty"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\necho "lazydocker $*" >> "$LOG_LLAMADAS"\n' > "$FD/lazydocker"
+chmod +x "$FD/docker" "$FD/kitty" "$FD/lazydocker"
+cp "$FD/kitty" "$TMP/sinld/kitty"; chmod +x "$TMP/sinld/kitty"
+DLOG="$TMP/docker-llamadas.log"
+tiene_linea_re() { printf '%s\n' "$1" | grep -Eq -- "$2"; }
+
+S1=$(FAKE_DOCKER_INFO=ok FAKE_DOCKER_RUNNING=2 FAKE_DOCKER_ALL=3 FAKE_DOCKER_IMAGES=4 FAKE_DOCKER_DANGLING=1 \
+     PATH="$FD:/usr/bin:/bin" "$BASH_BIN" "$PD" status 2>"$TMP/pd1.err"); RC=$?
+check "status con docker: rc 0" [ "$RC" -eq 0 ]
+check "status JSON: running=2" contiene_txt "$S1" '"running":2'
+check "status JSON: containers=3" contiene_txt "$S1" '"containers":3'
+check "status JSON: images=4" contiene_txt "$S1" '"images":4'
+check "status JSON: daemon_ok=true" contiene_txt "$S1" '"daemon_ok":true'
+
+S2=$(FAKE_DOCKER_INFO=denied PATH="$FD:/usr/bin:/bin" "$BASH_BIN" "$PD" status 2>"$TMP/pd2.err")
+check "sin permiso: ceros y daemon_ok=false" contiene_txt "$S2" '"running":0,"containers":0,"images":0,"daemon_ok":false'
+check "sin permiso: aviso del grupo docker en stderr" grep -q 'grupo docker' "$TMP/pd2.err"
+
+S3=$(PATH="$TMP/vacio" "$BASH_BIN" "$PD" status 2>"$TMP/pd3.err"); RC=$?
+check "sin docker: status sale con rc 0" [ "$RC" -eq 0 ]
+check "sin docker: ceros y daemon_ok=false" contiene_txt "$S3" '"running":0,"containers":0,"images":0,"daemon_ok":false'
+check "sin docker: aviso de instalación en stderr" grep -q 'docker no instalado' "$TMP/pd3.err"
+
+P=$(FAKE_DOCKER_ALL=3 FAKE_DOCKER_RUNNING=2 FAKE_DOCKER_DANGLING=1 PATH="$FD:/usr/bin:/bin" "$BASH_BIN" "$PD" prune-hint 2>&1)
+check "prune-hint: 1 contenedor parado" tiene_linea_re "$P" 'Contenedores parados: +1$'
+check "prune-hint: 1 imagen huérfana" tiene_linea_re "$P" 'Imágenes huérfanas: +1$'
+
+: > "$DLOG"
+LOG_LLAMADAS="$DLOG" PATH="$FD:/usr/bin:/bin" "$BASH_BIN" "$PD" ui >/dev/null 2>&1
+check "ui abre kitty con clase plasmid-docker y lazydocker" grep -qF 'kitty --class plasmid-docker -e lazydocker' "$DLOG"
+PATH="$TMP/sinld" "$BASH_BIN" "$PD" ui >/dev/null 2>&1; RC=$?
+check "ui sin lazydocker -> rc distinto de 0" [ "$RC" -ne 0 ]
+
+echo "== widgets y atajo Hyprland"
+DK="$ROOT/bio/dotfiles/hypr/plasmid/docker.lua"
+check "docker.lua: sintaxis Lua correcta" luac5.4 -p "$DK"
+check "docker.lua: SUPER + SHIFT + D abre plasmid-docker ui" grep -qF 'api.bind("SUPER + SHIFT + D", d.exec("plasmid-docker ui"))' "$DK"
+check "Module.qml registra Docker {}" grep -q 'Docker {}' "$ROOT/bio/qml/Module.qml"
+check "Docker.qml llama a plasmid-docker ui al hacer clic" grep -qF '"plasmid-docker", "ui"' "$ROOT/bio/qml/Docker.qml"
+
 echo
 if [ "$FALLOS" -eq 0 ]; then echo "OK: todas las pruebas pasan"; else echo "FALLOS: $FALLOS"; fi
 [ "$FALLOS" -eq 0 ]

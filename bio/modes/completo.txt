@@ -9,6 +9,7 @@ bedtools
 rstudio
 jupyter
 docker
+lazydocker
 apptainer
 nextflow
 snakemake

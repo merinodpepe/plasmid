@@ -1,0 +1,8 @@
+# Solo repos oficiales de Ubuntu. Todo opcional: si falta alguno, el tema usa un respaldo.
+plymouth?
+fastfetch?
+qt5ct?
+qt6ct?
+papirus-icon-theme?
+breeze-cursor-theme?
+adw-gtk3?

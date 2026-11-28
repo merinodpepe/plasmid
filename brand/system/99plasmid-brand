@@ -1,0 +1,2 @@
+// Plasmid: reaplica la identidad si base-files regenera os-release/lsb-release. Nunca hace fallar a apt.
+DPkg::Post-Invoke { "if [ -x /usr/local/lib/plasmid/brand-reapply ]; then /usr/local/lib/plasmid/brand-reapply all || true; fi"; };

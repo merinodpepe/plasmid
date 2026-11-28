@@ -8,7 +8,7 @@ apt solo usa repos oficiales de Ubuntu (`packages.txt`, con `?` los opcionales).
 | Modo | Contenido |
 |------|-----------|
 | `basico` | pixi, python, R, samtools, bcftools, bedtools |
-| `estandar` | básico + RStudio, Jupyter, Docker, Apptainer, Nextflow, Snakemake, IGV, fastqc, multiqc |
+| `estandar` | básico + RStudio, Jupyter, Docker (lazydocker incluido), Apptainer, Nextflow, Snakemake, IGV, fastqc, multiqc |
 | `completo` | estándar + PyMOL, ChimeraX, BLAST (bases locales), CUDA (solo con NVIDIA) |
 | `custom` | lista propia con `--bio-packages a,b,c` (o `PLASMID_BIO_PACKAGES`) |
 
@@ -28,6 +28,15 @@ Los manifiestos están en `pixi/` y se instalan en `~/.local/share/plasmid/pixi/
 RStudio, IGV, ChimeraX y Apptainer se descargan en `~/.local/opt`. Las URL están al
 principio de `hooks/install.sh` y están marcadas `TODO-verificar-URL`.
 Docker necesita el paquete `docker.io` y, aparte, `sudo usermod -aG docker $USER` (requiere root).
+
+## Gestor visual de Docker
+
+- `lazydocker` (modos `estandar` y `completo`) se instala en `~/.local/bin` desde GitHub releases, sin root. Si la descarga falla y hay Go, se compila con `go install`. La URL y la versión (`LAZYDOCKER_VER`) están en `hooks/install.sh` marcadas `TODO-verificar-URL`. `./install.sh remove bio` lo borra.
+- `plasmid-docker ui`: abre lazydocker en kitty con clase `plasmid-docker`. El atajo `Super + Shift + D` (`dotfiles/hypr/plasmid/docker.lua`) la abre como ventana flotante centrada.
+- `plasmid-docker status`: JSON `{"running","containers","images","daemon_ok"}`. Si falta docker o no hay permiso, sale con ceros y avisa por stderr; siempre sale con 0.
+- `plasmid-docker prune-hint`: cuenta contenedores parados e imágenes huérfanas y muestra los comandos de limpieza. No borra nada.
+- Widget `qml/Docker.qml`: contenedores en marcha, actualizado cada 15 s. Un clic abre la UI.
+- Requisitos: paquete `docker.io` (apt, opcional) y, una sola vez, `sudo usermod -aG docker $USER` seguido de reiniciar la sesión. No se hace automáticamente, porque requiere root.
 
 ## CLI `plasmid-bio`
 

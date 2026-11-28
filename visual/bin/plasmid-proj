@@ -1,41 +1,143 @@
 #!/usr/bin/env bash
-# Gestor de proyectos: frecency con zoxide, abre/une una sesión tmux en kitty.
-#   plasmid-proj list | open DIR | pick | add DIR
+# Gestor de proyectos: zoxide (frecencia) + autodetección por marcadores; abre una sesión Zellij en kitty.
+#   plasmid-proj list [--kinds] | pick | add DIR | open DIR
+# .desk.json opcional en la raíz del proyecto (campos opcionales: name, layout, cmd, icon). Ver docs/visual.md.
 set -euo pipefail
 ROOTS=${PLASMID_PROJECT_ROOTS:-"$HOME/proyectos:$HOME/projects:$HOME/Projects:$HOME/dev:$HOME/code:$HOME/src"}
+# marcador tipo: un proyecto es un directorio que contiene alguno de ellos
+MARCADORES=(".git git" "Cargo.toml cargo" "pyproject.toml python" "package.json node" "pixi.toml pixi" "Makefile make")
 sanitize() { printf '%s' "$1" | tr -c 'A-Za-z0-9_-' '_'; }
 in_roots() { local r; IFS=: read -ra rs <<< "$ROOTS"; for r in "${rs[@]}"; do [[ $1 == "$r"/* ]] && return 0; done; return 1; }
 
+tipos_de() { # DIR -> tipos presentes ("git cargo desk"...), vacío si no es proyecto
+  local d=$1 out="" par
+  for par in "${MARCADORES[@]}"; do
+    [ -e "$d/${par% *}" ] && out+="${par#* } "
+  done
+  [ -f "$d/.desk.json" ] && out+="desk "
+  printf '%s' "${out% }"
+}
+
+detectados() { # proyectos con marcadores bajo las raíces: 3 niveles, sin target/node_modules/.git
+  local r d
+  IFS=: read -ra rs <<< "$ROOTS"
+  for r in "${rs[@]}"; do
+    [ -d "$r" ] || continue
+    while IFS= read -r d; do
+      if [ -n "$(tipos_de "$d")" ]; then echo "$d"; fi
+    done < <(find "$r" -maxdepth 3 \( -name target -o -name node_modules -o -name .git \) -prune -o -type d -print 2>/dev/null)
+  done
+}
+
+zoxide_raices() { # directorios conocidos por zoxide dentro de las raíces (orden de frecencia)
+  command -v zoxide >/dev/null || return 0
+  local d
+  zoxide query -l 2>/dev/null | while IFS= read -r d; do
+    if in_roots "$d" && [ -d "$d" ]; then echo "$d"; fi
+  done
+}
+
+candidatos() { # zoxide primero, luego proyectos detectados sin visitar; sin duplicados
+  { zoxide_raices; detectados; } | awk '!seen[$0]++'
+}
+
+desk_get() { # DIR CAMPO -> valor de texto de .desk.json; vacío si falta o está malformado
+  local f="$1/.desk.json"
+  [ -f "$f" ] && command -v jq >/dev/null || return 0
+  jq -r --arg k "$2" 'if type == "object" and ((.[$k] | type) == "string") then .[$k] else empty end' "$f" 2>/dev/null || true
+}
+
+layout_valido() { # DIR PEDIDO -> default|rust|bio o ruta a un .kdl existente; si no, rc 1
+  case $2 in default|rust|bio) echo "$2"; return 0;; esac
+  if [[ $2 == *.kdl ]]; then
+    local p=$2; [[ $p == /* ]] || p="$1/$p"
+    if [ -f "$p" ]; then echo "$p"; return 0; fi
+  fi
+  return 1
+}
+
+auto_layout() { # Cargo.toml -> rust; pixi.toml -> bio; resto -> default
+  if [ -e "$1/Cargo.toml" ]; then echo rust
+  elif [ -e "$1/pixi.toml" ]; then echo bio
+  else echo default; fi
+}
+
+nombre_de() { # DIR -> nombre de sesión: name de .desk.json o carpeta, saneado
+  local n; n=$(sanitize "$(desk_get "$1" name)")
+  [ -n "$n" ] || n=$(sanitize "$(basename "$1")")
+  printf '%s' "$n"
+}
+
+kdl_str() { local s=$1; s=${s//\\/\\\\}; s=${s//\"/\\\"}; printf '%s' "$s"; }
+
+layout_con_cmd() { # NOMBRE CMD -> layout KDL temporal cuyo primer panel ejecuta CMD (sustituye al layout elegido)
+  local f="${XDG_RUNTIME_DIR:-$HOME/.cache}/plasmid/zellij-$1.kdl"
+  mkdir -p "$(dirname "$f")"
+  cat > "$f" <<EOF
+layout {
+    pane size=1 borderless=true {
+        plugin location="zellij:tab-bar"
+    }
+    pane split_direction="vertical" {
+        pane command="bash" {
+            args "-lc" "$(kdl_str "$2"); exec bash -l"
+        }
+        pane
+    }
+    pane size=2 borderless=true {
+        plugin location="zellij:status-bar"
+    }
+}
+EOF
+  printf '%s' "$f"
+}
+
+sesion_existe() { # NOMBRE: también cuenta sesiones salidas (Zellij las reanuda)
+  local s; s=$(zellij list-sessions -ns 2>/dev/null || true)
+  grep -qxF -- "$1" <<< "$s"
+}
+
 list() {
-  # 1) directorios conocidos por zoxide dentro de las raíces (orden de frecency)
-  # 2) proyectos con .git bajo las raíces aún sin visitar
-  {
-    if command -v zoxide >/dev/null; then
-      zoxide query -l 2>/dev/null | while IFS= read -r d; do in_roots "$d" && [ -d "$d" ] && echo "$d"; done
-    fi
-    IFS=: read -ra rs <<< "$ROOTS"
-    for r in "${rs[@]}"; do [ -d "$r" ] && find "$r" -maxdepth 3 -name .git -prune -printf '%h\n' 2>/dev/null; done
-  } | awk '!seen[$0]++'
+  if [ "${1:-}" = --kinds ]; then
+    local d k
+    candidatos | while IFS= read -r d; do
+      k=$(tipos_de "$d"); printf '[%s] %s\n' "${k:-dir}" "$d"
+    done
+  else
+    candidatos
+  fi
 }
 
 open_proj() {
-  local dir name; dir=$(realpath -- "${1:?uso: open DIR}"); [ -d "$dir" ] || { echo "no existe: $dir" >&2; exit 1; }
-  name=$(sanitize "$(basename "$dir")")
+  local dir name pedido layout cmd lay_arg
+  dir=$(realpath -- "${1:?uso: open DIR}"); [ -d "$dir" ] || { echo "no existe: $dir" >&2; exit 1; }
   if command -v zoxide >/dev/null; then zoxide add "$dir" || true; fi
-  if [ -n "${PLASMID_PROJ_DRY:-}" ]; then echo "tmux new-session -A -s $name -c $dir"; return 0; fi
-  if [ -n "${TMUX:-}" ]; then
-    tmux has-session -t "$name" 2>/dev/null || tmux new-session -d -s "$name" -c "$dir"
-    exec tmux switch-client -t "$name"
+  name=$(nombre_de "$dir")
+  pedido=$(desk_get "$dir" layout); layout=""
+  if [ -n "$pedido" ]; then
+    layout=$(layout_valido "$dir" "$pedido") || { echo "AVISO: layout '$pedido' de .desk.json no válido; uso el automático" >&2; layout=""; }
   fi
-  exec kitty --class plasmid-term -d "$dir" tmux new-session -A -s "$name" -c "$dir"
+  [ -n "$layout" ] || layout=$(auto_layout "$dir")
+  cmd=$(desk_get "$dir" cmd)
+  lay_arg=$layout
+  if [ -n "$cmd" ]; then lay_arg=$(layout_con_cmd "$name" "$cmd"); fi
+
+  if [ -n "${ZELLIJ:-}" ]; then # ya dentro de Zellij: no se anida, se abre una pestaña
+    if [ -n "${PLASMID_PROJ_DRY:-}" ]; then echo "zellij action new-tab --name $name --cwd $dir --layout $lay_arg"; return 0; fi
+    exec zellij action new-tab --name "$name" --cwd "$dir" --layout "$lay_arg"
+  fi
+  local arg
+  if sesion_existe "$name"; then arg=(zellij attach "$name"); else arg=(zellij --layout "$lay_arg" --session "$name"); fi
+  if [ -n "${PLASMID_PROJ_DRY:-}" ]; then echo "kitty --class plasmid-term -d $dir ${arg[*]}"; return 0; fi
+  exec kitty --class plasmid-term -d "$dir" "${arg[@]}"
 }
 
 case "${1:-pick}" in
-  list) list;;
+  list) list "${2:-}";;
   add) if command -v zoxide >/dev/null; then zoxide add "$(realpath -- "${2:?uso: add DIR}")"; fi;;
   open) open_proj "${2:-}";;
   pick)
-    sel=$(list | fzf --prompt='proyecto> ' --preview 'ls -1 {} | head -30' || true)
-    if [ -n "$sel" ]; then open_proj "$sel"; fi;;
-  *) echo "uso: $0 list|open DIR|add DIR|pick" >&2; exit 2;;
+    sel=$(list --kinds | fzf --prompt='proyecto> ' --preview 'printf "%s\n" {} | sed "s/^\[[^]]*\] //" | xargs -d "\n" -r ls -1 | head -n 30' || true)
+    if [ -n "$sel" ]; then open_proj "${sel#\[*\] }"; fi;;
+  *) echo "uso: $0 list [--kinds]|open DIR|add DIR|pick" >&2; exit 2;;
 esac

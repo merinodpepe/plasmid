@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# plasmid-docker: gestor visual de Docker (lazydocker en kitty) y estado para la barra.
+#   plasmid-docker ui           abre lazydocker en kitty, clase de ventana plasmid-docker
+#   plasmid-docker status       JSON {"running","containers","images","daemon_ok"}; siempre sale con 0
+#   plasmid-docker prune-hint   cuenta contenedores parados e imágenes huérfanas y muestra los comandos (no borra nada)
+# Tolera docker ausente o sin permiso: los números salen a cero y daemon_ok=false; los avisos van a stderr.
+set -uo pipefail
+
+have() { command -v "$1" >/dev/null 2>&1; }
+die() { printf 'plasmid-docker: %s\n' "$*" >&2; exit 1; }
+
+# dk ARGS...: docker con tiempo máximo de 5 s (si hay timeout).
+dk() { if have timeout; then timeout 5 docker "$@"; else docker "$@"; fi; }
+
+# contar ARGS...: líneas no vacías de la salida de docker ARGS (0 si falla).
+contar() { dk "$@" 2>/dev/null | grep -c . || true; }
+
+cmd_ui() {
+  have lazydocker || die "lazydocker no instalado (módulo bio, modo estandar o completo)"
+  have kitty || die "kitty no instalado (módulo core)"
+  exec kitty --class plasmid-docker -e lazydocker "$@"
+}
+
+cmd_status() {
+  local daemon=false running=0 containers=0 images=0 err=""
+  if ! have docker; then
+    echo "plasmid-docker: aviso: docker no instalado (apt: docker.io)" >&2
+  elif err=$(dk info 2>&1 >/dev/null); then
+    daemon=true
+  elif printf '%s' "$err" | grep -qi 'permission denied'; then
+    echo "plasmid-docker: aviso: sin permiso sobre el socket de Docker. Añade tu usuario al grupo docker: sudo usermod -aG docker \$USER (y reinicia la sesión)" >&2
+  else
+    echo "plasmid-docker: aviso: el demonio de Docker no responde (¿parado? sudo systemctl start docker)" >&2
+  fi
+  if [ "$daemon" = true ]; then
+    running=$(contar ps -q)
+    containers=$(contar ps -aq)
+    images=$(contar images -q)
+  fi
+  printf '{"running":%s,"containers":%s,"images":%s,"daemon_ok":%s}\n' "$running" "$containers" "$images" "$daemon"
+}
+
+cmd_prune_hint() {
+  if ! have docker; then echo "docker no instalado: nada que limpiar"; return 0; fi
+  local total en_marcha dangling
+  total=$(contar ps -aq)
+  en_marcha=$(contar ps -q)
+  dangling=$(contar images -f dangling=true -q)
+  echo "Contenedores parados:  $((total - en_marcha))"
+  echo "Imágenes huérfanas:    $dangling"
+  echo "Nada se borra desde aquí. Si quieres liberar espacio:"
+  echo "  docker system df          # cuánto ocupa cada cosa"
+  echo "  docker container prune    # contenedores parados"
+  echo "  docker image prune        # imágenes huérfanas"
+  echo "  docker system prune       # además redes y caché de build sin usar"
+}
+
+case ${1:-status} in
+  ui) shift; cmd_ui "$@";;
+  status) cmd_status;;
+  prune-hint) cmd_prune_hint;;
+  -h|--help|help) echo "uso: plasmid-docker ui|status|prune-hint";;
+  *) echo "uso: plasmid-docker ui|status|prune-hint" >&2; exit 2;;
+esac

@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# plasmid-theme-apply [--no-matugen] [--quiet] [--color #HEX] [--dry-run]
+# Regenera el tema coherente de Plasmid: colores (matugen -> GTK3/GTK4/Qt/kitty/shell), iconos, cursor,
+# settings.ini de GTK, qt5ct/qt6ct y avisa a las apps en marcha. Idempotente.
+set -uo pipefail
+CONF_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/plasmid/wallpaper"
+CONF="$CONF_HOME/plasmid/config.env"
+SEED="#7aa2f7"
+MATUGEN=1; QUIET=0; DRY=0
+while [ $# -gt 0 ]; do
+  case $1 in
+    --no-matugen) MATUGEN=0;; --quiet) QUIET=1;; --dry-run) DRY=1;;
+    --color) SEED=$2; shift;;
+    -h|--help) sed -n '2,4p' "$0"; exit 0;;
+    *) echo "opción desconocida: $1" >&2; exit 2;;
+  esac; shift
+done
+say() { [ "$QUIET" = 1 ] || printf '[plasmid-theme] %s\n' "$*"; }
+act() { if [ "$DRY" = 1 ]; then printf '  [dry-run] %s\n' "$*"; else "$@"; fi; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# theme_dir NOMBRE: ¿existe un tema de iconos/cursor con ese nombre?
+theme_dir() {
+  local d
+  for d in "$HOME/.local/share/icons" "$HOME/.icons" /usr/local/share/icons /usr/share/icons; do
+    [ -d "$d/$1" ] && return 0
+  done
+  return 1
+}
+first_theme() { local t; for t in "$@"; do theme_dir "$t" && { echo "$t"; return; }; done; echo "${!#}"; }
+ICONS=$(first_theme Papirus-Dark Papirus Adwaita)
+CURSOR=$(first_theme Bibata-Modern-Ice Bibata-Modern-Classic breeze_cursors Adwaita)
+GTKTHEME=adw-gtk3-dark
+[ -d /usr/share/themes/$GTKTHEME ] || [ -d "$HOME/.local/share/themes/$GTKTHEME" ] || GTKTHEME=""
+say "iconos=$ICONS cursor=$CURSOR gtk=${GTKTHEME:-libadwaita}"
+
+conf_set() { # KEY VAL
+  [ "$DRY" = 1 ] && { printf '  [dry-run] config %s=%s\n' "$1" "$2"; return; }
+  mkdir -p "$(dirname "$CONF")"; touch "$CONF"
+  if grep -q "^$1=" "$CONF"; then sed -i "s|^$1=.*|$1=$2|" "$CONF"; else printf '%s=%s\n' "$1" "$2" >> "$CONF"; fi
+}
+conf_set BRAND_ICONS "$ICONS"
+conf_set BRAND_CURSOR "$CURSOR"
+
+# 1) colores
+if [ "$MATUGEN" = 1 ]; then
+  if ! have matugen; then say "matugen no instalado: omito colores"
+  elif [ -f "$STATE" ] && [ -f "$(cat "$STATE")" ]; then act matugen image "$(cat "$STATE")" >/dev/null 2>&1 || true
+  else act matugen color hex "$SEED" >/dev/null 2>&1 || true
+  fi
+fi
+
+# 2) settings.ini de GTK
+for v in 3.0 4.0; do
+  f="$CONF_HOME/gtk-$v/settings.ini"
+  if [ "$DRY" = 1 ]; then printf '  [dry-run] escribir %s\n' "$f"; continue; fi
+  mkdir -p "$(dirname "$f")"
+  {
+    echo "# Plasmid (plasmid-theme-apply): se regenera"
+    echo "[Settings]"
+    [ -n "$GTKTHEME" ] && echo "gtk-theme-name=$GTKTHEME"
+    echo "gtk-icon-theme-name=$ICONS"
+    echo "gtk-cursor-theme-name=$CURSOR"
+    echo "gtk-cursor-theme-size=24"
+    echo "gtk-application-prefer-dark-theme=1"
+  } > "$f"
+done
+
+# 3) qt5ct / qt6ct
+for q in qt5ct qt6ct; do
+  f="$CONF_HOME/$q/$q.conf"
+  if [ "$DRY" = 1 ]; then printf '  [dry-run] escribir %s\n' "$f"; continue; fi
+  mkdir -p "$CONF_HOME/$q/colors"
+  {
+    echo "# Plasmid (plasmid-theme-apply): se regenera"
+    echo "[Appearance]"
+    echo "color_scheme_path=$CONF_HOME/$q/colors/plasmid.conf"
+    echo "custom_palette=true"
+    echo "icon_theme=$ICONS"
+    echo "standard_dialogs=default"
+    echo "style=Fusion"
+  } > "$f"
+done
+
+# 4) gsettings y avisos (todo opcional)
+if have gsettings; then
+  act gsettings set org.gnome.desktop.interface color-scheme prefer-dark 2>/dev/null || true
+  act gsettings set org.gnome.desktop.interface icon-theme "$ICONS" 2>/dev/null || true
+  act gsettings set org.gnome.desktop.interface cursor-theme "$CURSOR" 2>/dev/null || true
+  [ -n "$GTKTHEME" ] && { act gsettings set org.gnome.desktop.interface gtk-theme "$GTKTHEME" 2>/dev/null || true; }
+fi
+have hyprctl && { act hyprctl setcursor "$CURSOR" 24 >/dev/null 2>&1 || true; }
+[ "$DRY" = 1 ] || pkill -USR1 kitty 2>/dev/null || true
+if [ "$QUIET" != 1 ] && [ "$DRY" != 1 ] && have notify-send; then
+  notify-send -a Plasmid "Tema aplicado" "Las apps GTK/Qt abiertas lo toman al reiniciarse." 2>/dev/null || true
+fi
+say "listo"
+exit 0

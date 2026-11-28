@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# plasmid-tablet: tableta Wacom (detección, mapeo a monitor, región, orientación y presión).
+#   plasmid-tablet status                                 tabletas, monitores y configuración guardada
+#   plasmid-tablet map [MONITOR]                          mapea la tableta a un monitor (sin argumento: si solo hay uno)
+#   plasmid-tablet area [full | W H X Y]                  región de la tableta (sin argumento: muestra la actual)
+#   plasmid-tablet rotate [0|90|180|270]                  orientación (sin argumento: muestra la actual)
+#   plasmid-tablet pressure [default|soft|firm|linear]    curva de presión guardada (informativa)
+# La preferencia se guarda en ~/.config/plasmid/tablet.env; hypr/plasmid/tablet.lua la aplica al arrancar.
+# Variables:
+#   PLASMID_DRY=1            no escribe ni llama a Hyprland; solo imprime lo que haría
+#   PLASMID_TABLET_NOLIVE=1  guarda la preferencia pero no aplica en vivo con hyprctl
+# Fixtures para pruebas (sustituyen a la fuente real):
+#   PLASMID_TABLET_CONF          en lugar de ~/.config/plasmid/tablet.env
+#   PLASMID_TABLET_PROC          en lugar de /proc/bus/input/devices
+#   PLASMID_TABLET_LIBWACOM      en lugar de `libwacom-list-local-devices`
+#   PLASMID_TABLET_DEVICES_JSON  en lugar de `hyprctl devices -j`
+#   PLASMID_TABLET_MONITORS_JSON en lugar de `hyprctl monitors -j`
+set -uo pipefail
+
+CONF="${PLASMID_TABLET_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/plasmid/tablet.env}"
+DRY=${PLASMID_DRY:-0}
+
+have() { command -v "$1" >/dev/null 2>&1; }
+die() { printf 'plasmid-tablet: %s\n' "$*" >&2; exit 1; }
+uso() { printf 'plasmid-tablet: %s\n' "$*" >&2; exit 2; }
+aviso() { printf 'plasmid-tablet: aviso: %s\n' "$*" >&2; }
+
+# --- configuración -----------------------------------------------------------
+conf_get() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | tail -n1; }
+
+escribir() { # CLAVE VALOR
+  if [ "$DRY" = 1 ]; then printf '  [dry-run] %s=%s en %s\n' "$1" "$2" "$CONF"; return 0; fi
+  mkdir -p "$(dirname "$CONF")"; touch "$CONF"
+  if grep -q "^$1=" "$CONF"; then sed -i "s|^$1=.*|$1=$2|" "$CONF"; else printf '%s=%s\n' "$1" "$2" >> "$CONF"; fi
+}
+
+quitar() { # CLAVE
+  if [ "$DRY" = 1 ]; then printf '  [dry-run] quitar %s de %s\n' "$1" "$CONF"; return 0; fi
+  [ -f "$CONF" ] && sed -i "/^$1=/d" "$CONF"
+  return 0
+}
+
+# aplicar_vivo OPCION VALOR: intenta aplicar en Hyprland sin recargar.
+# TODO-verificar-API: `hyprctl keyword input:tablet:*` en la configuración Lua de Hyprland 0.55.
+aplicar_vivo() {
+  local op="input:tablet:$1" val=$2
+  if [ "$DRY" = 1 ]; then printf '  [dry-run] hyprctl keyword %s %s\n' "$op" "$val"; return 0; fi
+  if [ "${PLASMID_TABLET_NOLIVE:-0}" = 1 ] || ! have hyprctl; then
+    echo "  (sin Hyprland en vivo: se aplicará al iniciar sesión)"; return 0
+  fi
+  hyprctl keyword "$op" "$val" >/dev/null 2>&1 || aviso "Hyprland no aplicó $op en vivo; se usará al recargar"
+  return 0
+}
+
+# --- detección ---------------------------------------------------------------
+json_dispositivos() {
+  if [ -n "${PLASMID_TABLET_DEVICES_JSON:-}" ]; then cat "$PLASMID_TABLET_DEVICES_JSON" 2>/dev/null
+  elif have hyprctl; then hyprctl devices -j 2>/dev/null
+  fi
+  return 0
+}
+
+# tabletas: nombres de tabletas (libwacom, /proc/bus/input/devices, hyprctl), sin duplicados.
+tabletas() {
+  {
+    if [ -n "${PLASMID_TABLET_LIBWACOM:-}" ]; then
+      [ -r "$PLASMID_TABLET_LIBWACOM" ] && cat "$PLASMID_TABLET_LIBWACOM"
+    elif have libwacom-list-local-devices; then
+      libwacom-list-local-devices 2>/dev/null
+    fi | grep -i -e wacom -e intuos -e 'one by'
+    sed -n 's/^N: Name="\(.*\)"$/\1/p' "${PLASMID_TABLET_PROC:-/proc/bus/input/devices}" 2>/dev/null \
+      | grep -i -e wacom -e intuos -e 'one by' -e tablet
+    if have jq; then json_dispositivos | jq -r '.tablets[]?.name // empty' 2>/dev/null; fi
+  } | sed '/^[[:space:]]*$/d' | sort -u
+}
+
+# monitores: nombres de salida (hyprctl monitors -j o fixture). Vacío si no hay forma de saberlo.
+monitores() {
+  local j=""
+  if [ -n "${PLASMID_TABLET_MONITORS_JSON:-}" ]; then j=$(cat "$PLASMID_TABLET_MONITORS_JSON" 2>/dev/null)
+  elif have hyprctl; then j=$(hyprctl monitors -j 2>/dev/null); fi
+  if [ -n "$j" ] && have jq; then printf '%s' "$j" | jq -r '.[].name // empty' 2>/dev/null; fi
+  return 0
+}
+
+# --- subcomandos -------------------------------------------------------------
+cmd_status() {
+  local t m v
+  echo "plasmid-tablet status"
+  t=$(tabletas)
+  echo "  tabletas:"
+  if [ -n "$t" ]; then printf '%s\n' "$t" | sed 's/^/    /'; else echo "    ninguna detectada"; fi
+  m=$(monitores | paste -sd' ' -)
+  echo "  monitores:   ${m:-no detectados (hace falta jq y Hyprland)}"
+  v=$(conf_get TABLET_OUTPUT); echo "  mapeo:       ${v:-sin mapear}"
+  v=$(conf_get TABLET_REGION_SIZE)
+  if [ -n "$v" ]; then echo "  región:      $v en $(conf_get TABLET_REGION_POS)"; else echo "  región:      completa"; fi
+  v=$(conf_get TABLET_TRANSFORM)
+  case ${v:-0} in 1) v=90;; 2) v=180;; 3) v=270;; *) v=0;; esac
+  echo "  orientación: $v grados"
+  v=$(conf_get TABLET_PRESSURE); echo "  presión:     ${v:-default}"
+  echo "  config:      $CONF"
+}
+
+cmd_map() {
+  local destino=${1:-} t
+  local -a mons
+  t=$(tabletas | head -n1)
+  [ -n "$t" ] || die "no hay ninguna tableta detectada (ver: plasmid-tablet status)"
+  mapfile -t mons < <(monitores)
+  if [ -z "$destino" ]; then
+    [ "${#mons[@]}" -eq 1 ] || uso "indica el monitor: plasmid-tablet map <MONITOR> (disponibles: ${mons[*]:-no detectados})"
+    destino=${mons[0]}
+  else
+    [[ $destino =~ ^[A-Za-z0-9._-]+$ ]] || uso "nombre de monitor no válido: $destino"
+    if [ "${#mons[@]}" -gt 0 ] && ! printf '%s\n' "${mons[@]}" | grep -qx -- "$destino"; then
+      uso "monitor desconocido: $destino (disponibles: ${mons[*]})"
+    fi
+  fi
+  escribir TABLET_NAME "$t"
+  escribir TABLET_OUTPUT "$destino"
+  aplicar_vivo output "$destino"
+  echo "tableta '$t' -> $destino"
+}
+
+cmd_area() {
+  local pos size w h x y v
+  case ${1:-} in
+    "")
+      pos=$(conf_get TABLET_REGION_POS); size=$(conf_get TABLET_REGION_SIZE)
+      if [ -z "$size" ]; then echo "completa (toda la pantalla mapeada)"; else echo "tamaño $size en ${pos:-0,0}"; fi ;;
+    full)
+      quitar TABLET_REGION_POS; quitar TABLET_REGION_SIZE
+      aplicar_vivo region_size "0 0"
+      echo "región: completa" ;;
+    *)
+      [ $# -eq 4 ] || uso "uso: plasmid-tablet area full | area W H X Y"
+      w=$1; h=$2; x=$3; y=$4
+      for v in "$w" "$h" "$x" "$y"; do [[ $v =~ ^[0-9]+$ ]] || uso "área no válida: usa enteros"; done
+      if [ "$w" -le 0 ] || [ "$h" -le 0 ]; then uso "W y H deben ser mayores que 0"; fi
+      escribir TABLET_REGION_SIZE "${w}x${h}"
+      escribir TABLET_REGION_POS "${x},${y}"
+      aplicar_vivo region_size "$w $h"
+      aplicar_vivo region_position "$x $y"
+      echo "región: ${w}x${h} en ${x},${y}" ;;
+  esac
+}
+
+cmd_rotate() {
+  local g t
+  case ${1:-} in
+    "")
+      t=$(conf_get TABLET_TRANSFORM)
+      case ${t:-0} in 1) g=90;; 2) g=180;; 3) g=270;; *) g=0;; esac
+      echo "orientación: $g grados" ;;
+    0|90|180|270)
+      case $1 in 0) t=0;; 90) t=1;; 180) t=2;; 270) t=3;; esac
+      escribir TABLET_TRANSFORM "$t"
+      aplicar_vivo transform "$t"
+      echo "orientación: $1 grados" ;;
+    *) uso "orientación no válida: usa 0, 90, 180 o 270" ;;
+  esac
+}
+
+cmd_pressure() {
+  local p
+  case ${1:-} in
+    "") p=$(conf_get TABLET_PRESSURE); echo "presión: ${p:-default}" ;;
+    default|soft|firm|linear)
+      escribir TABLET_PRESSURE "$1"
+      echo "curva de presión guardada: $1"
+      echo "  Krita y Xournal++ tienen su propia curva en sus preferencias; este valor es informativo." ;;
+    *) uso "curva no válida: usa default, soft, firm o linear" ;;
+  esac
+}
+
+usage() {
+  cat <<'U'
+Uso: plasmid-tablet <orden>
+  status                              tabletas, monitores y configuración
+  map [MONITOR]                       mapea la tableta a un monitor
+  area [full | W H X Y]              región de la tableta
+  rotate [0|90|180|270]               orientación
+  pressure [default|soft|firm|linear] curva de presión (informativa)
+U
+}
+
+case ${1:-status} in
+  status) cmd_status;;
+  map) shift; cmd_map "$@";;
+  area) shift; cmd_area "$@";;
+  rotate) shift; cmd_rotate "$@";;
+  pressure) shift; cmd_pressure "$@";;
+  -h|--help|help) usage;;
+  *) usage >&2; exit 2;;
+esac

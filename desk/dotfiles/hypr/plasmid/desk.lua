@@ -35,6 +35,7 @@ end
 -- Atajos de paneles
 api.bind("SUPER + C", d.exec("plasmid-panel center"))
 api.bind("SUPER + T", d.exec("plasmid-panel screentime"))
+api.bind("SUPER + I", d.exec("plasmid-panel input"))
 api.bind("SUPER + N", d.exec("plasmid-panel net"))
 api.bind("SUPER + E", d.exec("plasmid-panel eq"))
 api.bind("SUPER + M", d.exec("plasmid-panel player"))

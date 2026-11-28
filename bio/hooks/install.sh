@@ -16,7 +16,7 @@ DESC_DIR="$PLASMID_STATE_DIR/descargas"
 BLASTDB_DIR="$PLASMID_STATE_DIR/blastdb"
 MODE=${PLASMID_BIO_MODE:-estandar}
 HAS_NVIDIA=${PLASMID_HAS_NVIDIA:-0}
-KNOWN="pixi python R samtools bcftools bedtools rstudio jupyter docker apptainer nextflow snakemake igv fastqc multiqc pymol chimerax blast cuda"
+KNOWN="pixi python R samtools bcftools bedtools rstudio jupyter docker lazydocker apptainer nextflow snakemake igv fastqc multiqc pymol chimerax blast cuda"
 
 # URLs de descarga en user space. TODO-verificar-URL: comprobar versión y enlace antes de publicar.
 PIXI_INSTALL_URL="https://pixi.sh/install.sh"
@@ -24,6 +24,9 @@ RSTUDIO_URL="https://download1.rstudio.org/electron/jammy/amd64/rstudio-2025.05.
 IGV_URL="https://data.broadinstitute.org/igv/projects/downloads/2.19/IGV_Linux_2.19.7.zip" # TODO-verificar-URL
 CHIMERAX_URL="https://www.cgl.ucsf.edu/chimerax/cgi-bin/secure/chimerax-get.py?file=linux" # TODO-verificar-URL
 APPTAINER_URL="https://github.com/apptainer/apptainer/releases/download/v1.4.1/apptainer-1.4.1-linux-amd64.tar.gz" # TODO-verificar-URL
+
+# lazydocker: TUI de Docker. Binario de GitHub releases; respaldo `go install`. TODO-verificar-URL: versión y tarball.
+LAZYDOCKER_VER="0.24.1"
 
 # componentes: lista de componentes del modo, una por línea (a stdout; los avisos van a stderr).
 componentes() {
@@ -135,6 +138,40 @@ comprobar_docker() {
   fi
 }
 
+# lazydocker en ~/.local/bin (sin root). Descarga el binario; si falla y hay Go, compila con go install.
+# Todo pasa por run. El manifiesto registra el fichero, así que `remove` lo borra.
+instalar_lazydocker() {
+  local arch url f="$DESC_DIR/lazydocker.tgz"
+  if have lazydocker || [ -x "$BIN_DIR/lazydocker" ]; then log "lazydocker ya presente"; return 0; fi
+  case $(uname -m) in
+    x86_64) arch=x86_64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) arch="" ;;
+  esac
+  run mkdir -p "$BIN_DIR" "$DESC_DIR"
+  if [ -n "$arch" ]; then
+    url="https://github.com/jesseduffield/lazydocker/releases/download/v$LAZYDOCKER_VER/lazydocker_${LAZYDOCKER_VER}_Linux_${arch}.tar.gz"
+    if run curl -fL --retry 3 -o "$f" "$url" && run tar -xzf "$f" -C "$BIN_DIR" lazydocker; then
+      run rm -f -- "$f"
+      manifest_add "$MOD" "$BIN_DIR/lazydocker"
+      log "lazydocker $LAZYDOCKER_VER instalado en $BIN_DIR"
+      return 0
+    fi
+    warn "descarga de lazydocker fallida ($url)"
+    run rm -f -- "$f"
+  else
+    warn "arquitectura $(uname -m) sin binario de lazydocker"
+  fi
+  if have go; then
+    log "compilando lazydocker con go install"
+    if run env GOBIN="$BIN_DIR" go install "github.com/jesseduffield/lazydocker@v$LAZYDOCKER_VER"; then
+      manifest_add "$MOD" "$BIN_DIR/lazydocker"
+      return 0
+    fi
+  fi
+  warn "lazydocker no instalado: descárgalo a mano en $BIN_DIR"
+}
+
 # --- flujo principal ---------------------------------------------------------
 case $MODE in basico|estandar|completo|custom) ;; *) die "modo bio desconocido: $MODE (basico|estandar|completo|custom)";; esac
 mapfile -t COMPS < <(componentes)
@@ -155,6 +192,7 @@ for c in "${COMPS[@]}"; do
     jupyter)   crear_lanzador jupyter-lab genomica "jupyter lab" ;;
     pymol)     crear_lanzador pymol estructuras pymol ;;
     docker)    comprobar_docker ;;
+    lazydocker) instalar_lazydocker ;;
     apptainer) instalar_apptainer ;;
     rstudio)   instalar_rstudio ;;
     igv)       instalar_igv ;;

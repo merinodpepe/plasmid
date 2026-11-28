@@ -76,10 +76,10 @@ OUT=$(instala "$H" bash "$ROOT/install.sh" install --profile minimo --dry-run --
 check "minimo -> plan: core" contiene "$OUT" "plan: core  (dry-run)"
 
 OUT=$(instala "$H" bash "$ROOT/install.sh" install --profile estudiante --dry-run --yes 2>&1)
-check "estudiante -> plan: core desk bio" contiene "$OUT" "plan: core desk bio  (dry-run)"
+check "estudiante -> plan: core desk bio" contiene "$OUT" "plan: core desk bio brand  (dry-run)"
 
 OUT_C=$(instala "$H" bash "$ROOT/install.sh" install --profile completo --dry-run --yes 2>&1)
-check "completo -> plan: core desk bio visual" contiene "$OUT_C" "plan: core desk bio visual  (dry-run)"
+check "completo -> plan: core desk bio visual" contiene "$OUT_C" "plan: core desk bio visual brand  (dry-run)"
 check "completo con NVIDIA -> dragón full por defecto" contiene "$OUT_C" "config DRAGON=full"
 
 for p in minimo estudiante completo; do

@@ -1,0 +1,29 @@
+// Zellij de Plasmid (requiere Zellij >= 0.41: serialización de panel y de scrollback).
+// Colores: tema "plasmid", generado por matugen en ~/.config/zellij/themes/plasmid.kdl.
+theme "plasmid"
+default_layout "default"
+mouse_mode true
+copy_on_select true
+show_startup_tips false
+show_release_notes false
+
+// Resurrección integrada: al reiniciar, las sesiones se reanudan con su layout y su scrollback.
+session_serialization true
+pane_viewport_serialization true
+scrollback_lines_to_serialize 10000
+
+// Atajos con Alt: Super queda para Hyprland. Los atajos por defecto de Zellij (Ctrl) se mantienen.
+// TODO-verificar: nombres de acción con `zellij setup --dump-config` según la versión instalada.
+keybinds {
+    normal {
+        bind "Alt n" { NewPane; }
+        bind "Alt d" { NewPane "Down"; }
+        bind "Alt r" { NewPane "Right"; }
+        bind "Alt t" { NewTab; }
+        bind "Alt x" { CloseFocus; }
+        bind "Alt h" { MoveFocus "Left"; }
+        bind "Alt j" { MoveFocus "Down"; }
+        bind "Alt k" { MoveFocus "Up"; }
+        bind "Alt l" { MoveFocus "Right"; }
+    }
+}
