@@ -35,7 +35,7 @@
 15. `sec` test: 6 fallos preexistentes; `glslangValidator` para visual.
 
 ## Publicar el repo
-Repo git local en `plasmid/` (rama main). Crear el repo en GitHub (comprobar colisión del nombre) y: `git remote add origin <url> && git push -u origin main`.
+Publicado en https://github.com/merinodpepe/plasmid (rama main).
 Ver DECISIONS.md para decisiones con alternativa.
 
 ## Entorno bio (esta fase)
